@@ -1,0 +1,9 @@
+[submodule "source/third_party/harfbuzz"]
+	path = source/third_party/harfbuzz
+	url = https://github.com/harfbuzz/harfbuzz.git
+	branch = 15.2.0
+
+[submodule "source/third_party/fribidi"]
+	path = source/third_party/fribidi
+	url = https://github.com/fribidi/fribidi.git
+	branch = v1.0.18
