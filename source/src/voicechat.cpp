@@ -314,13 +314,11 @@ void voicechat_init()
         conoutf("VoiceChat: Opus encoder creation failed");
         if(voice_encoder) opus_encoder_destroy(voice_encoder);
         voice_encoder = NULL;
-        if(voice_encoder) opus_encoder_destroy(voice_encoder);
         for(int i = 0; i < VOICE_MAX_CLIENTS; ++i)
         {
             if(voice_decoders[i]) opus_decoder_destroy(voice_decoders[i]);
             voice_decoders[i] = NULL;
         }
-        voice_encoder = NULL;
         SDL_DestroyMutex(audio_mutex);
         audio_mutex = NULL;
         return;
