@@ -39,6 +39,7 @@ struct VoiceBuffer
 
 static SDL_AudioDeviceID capture_device = 0;
 static SDL_AudioDeviceID playback_device = 0;
+static int selected_capture_device = -1;
 
 static SDL_AudioSpec capture_spec;
 static SDL_AudioSpec playback_spec;
@@ -60,6 +61,7 @@ static int send_frame_count = 0;
 static bool initialized = false;
 static bool ptt_active = false;
 static bool speaking = false;
+static bool test_mode = false;
 
 static uint16_t send_sequence = 0;
 
@@ -302,6 +304,37 @@ static void playback_callback(void *userdata, Uint8 *stream, int len)
     SDL_UnlockMutex(audio_mutex);
 }
 
+static bool open_capture_device()
+{
+    SDL_AudioSpec desired_capture;
+    SDL_zero(desired_capture);
+    desired_capture.freq = SAMPLE_RATE;
+    desired_capture.format = AUDIO_S16LSB;
+    desired_capture.channels = CHANNELS;
+    desired_capture.samples = 480;
+    desired_capture.callback = capture_callback;
+    desired_capture.userdata = NULL;
+
+    const char *device_name = NULL;
+    const int device_count = SDL_GetNumAudioDevices(SDL_TRUE);
+    if(selected_capture_device >= device_count)
+        selected_capture_device = -1;
+    if(selected_capture_device >= 0)
+        device_name = SDL_GetAudioDeviceName(selected_capture_device, SDL_TRUE);
+
+    capture_device = SDL_OpenAudioDevice(device_name, SDL_TRUE, &desired_capture, &capture_spec, 0);
+    if(!capture_device)
+        return false;
+
+    if(capture_spec.format != AUDIO_S16LSB || capture_spec.channels != CHANNELS || capture_spec.freq != SAMPLE_RATE)
+    {
+        SDL_CloseAudioDevice(capture_device);
+        capture_device = 0;
+        return false;
+    }
+    return true;
+}
+
 void voicechat_init()
 {
     if(initialized)
@@ -364,25 +397,7 @@ void voicechat_init()
     opus_encoder_ctl(voice_encoder, OPUS_SET_INBAND_FEC(1));
     opus_encoder_ctl(voice_encoder, OPUS_SET_PACKET_LOSS_PERC(10));
 
-    SDL_AudioSpec desired_capture;
-    SDL_zero(desired_capture);
-
-    desired_capture.freq = SAMPLE_RATE;
-    desired_capture.format = AUDIO_S16LSB;
-    desired_capture.channels = CHANNELS;
-    desired_capture.samples = 480;
-    desired_capture.callback = capture_callback;
-    desired_capture.userdata = NULL;
-
-    capture_device = SDL_OpenAudioDevice(
-        NULL,
-        SDL_TRUE,
-        &desired_capture,
-        &capture_spec,
-        0
-    );
-
-    if(!capture_device)
+    if(!open_capture_device())
     {
         conoutf("VoiceChat: microphone open failed: %s", SDL_GetError());
 
@@ -450,6 +465,7 @@ void voicechat_init()
     initialized = true;
     ptt_active = false;
     speaking = false;
+    test_mode = false;
     send_frame_count = 0;
     send_sequence = 0;
 
@@ -505,6 +521,7 @@ void voicechat_shutdown()
     local_count = 0;
 
     send_sequence = 0;
+    test_mode = false;
 
     memset(remote, 0, sizeof(remote));
 }
@@ -544,6 +561,80 @@ bool voicechat_is_initialized()
 bool voicechat_is_speaking()
 {
     return speaking;
+}
+
+int voicechat_capture_device_count()
+{
+    if(SDL_WasInit(SDL_INIT_AUDIO) == 0 && SDL_InitSubSystem(SDL_INIT_AUDIO) < 0)
+        return 0;
+    return SDL_GetNumAudioDevices(SDL_TRUE);
+}
+
+const char *voicechat_capture_device_name(int index)
+{
+    const int count = voicechat_capture_device_count();
+    if(index < 0 || index >= count)
+        return NULL;
+    return SDL_GetAudioDeviceName(index, SDL_TRUE);
+}
+
+int voicechat_capture_device_selected()
+{
+    return selected_capture_device;
+}
+
+bool voicechat_set_capture_device(int index)
+{
+    voicechat_init();
+    if(!initialized)
+        return false;
+
+    const int count = voicechat_capture_device_count();
+    if(index < -1 || index >= count)
+        return false;
+    if(index == selected_capture_device)
+        return true;
+
+    const int previous = selected_capture_device;
+    if(capture_device)
+    {
+        SDL_PauseAudioDevice(capture_device, 1);
+        SDL_CloseAudioDevice(capture_device);
+        capture_device = 0;
+    }
+
+    selected_capture_device = index;
+    if(!open_capture_device())
+    {
+        conoutf("VoiceChat: selected microphone could not be opened: %s", SDL_GetError());
+        selected_capture_device = previous;
+        if(!open_capture_device())
+        {
+            conoutf("VoiceChat: failed to restore previous microphone: %s", SDL_GetError());
+            initialized = false;
+            return false;
+        }
+        SDL_PauseAudioDevice(capture_device, 0);
+        return false;
+    }
+
+    clear_local_buffer();
+    SDL_PauseAudioDevice(capture_device, 0);
+    conoutf("VoiceChat: microphone changed to %s", selected_capture_device >= 0 ? SDL_GetAudioDeviceName(selected_capture_device, SDL_TRUE) : "System default");
+    return true;
+}
+
+void voicechat_set_test_mode(bool enabled)
+{
+    test_mode = enabled;
+    if(!enabled)
+        send_frame_count = 0;
+    conoutf("VoiceChat: server loopback test %s", enabled ? "enabled - hold PTT to hear yourself" : "disabled");
+}
+
+bool voicechat_test_mode()
+{
+    return test_mode;
 }
 
 void voicechat_receive(int sender, const uchar *data, int len)
@@ -659,7 +750,7 @@ static void send_voice_frame()
         packetdata[2] = (VOICE_PACKET_MAGIC >> 8) & 0xFF;
         packetdata[3] = VOICE_PACKET_MAGIC & 0xFF;
         packetdata[4] = sender & 0xFF;
-        packetdata[5] = voice_team_only ? 1 : 0;
+        packetdata[5] = (voice_team_only ? 1 : 0) | (test_mode ? 0x80 : 0);
         packetdata[6] = encoded_len & 0xFF;
         packetdata[7] = (encoded_len >> 8) & 0xFF;
         ENetPacket *packet = enet_packet_create(packetdata, VOICE_PACKET_HEADER + encoded_len, 0);
