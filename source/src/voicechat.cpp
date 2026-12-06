@@ -6,15 +6,16 @@
 #include <stdint.h>
 #include <string.h>
 #include <math.h>
+#include <opus/opus.h>
 
 extern void sendpackettoserv(int chan, ENetPacket *packet);
 
 #define VOICE_PACKET_MAGIC 0x49525643
 #define VOICE_MAX_CLIENTS 256
 #define VOICE_FRAME_SAMPLES 480
-#define VOICE_FRAME_BYTES (VOICE_FRAME_SAMPLES * sizeof(int16_t))
 #define VOICE_PACKET_HEADER 8
-#define VOICE_MAX_PACKET (VOICE_PACKET_HEADER + VOICE_FRAME_BYTES)
+#define VOICE_MAX_ENCODED_FRAME 1275
+#define VOICE_MAX_PACKET (VOICE_PACKET_HEADER + VOICE_MAX_ENCODED_FRAME)
 #define VOICE_CAPTURE_BUFFER_SAMPLES 4800
 #define VOICE_REMOTE_BUFFER_SAMPLES 2880
 #define VOICE_TARGET_BUFFER_SAMPLES 960
@@ -43,6 +44,8 @@ static SDL_AudioSpec capture_spec;
 static SDL_AudioSpec playback_spec;
 
 static SDL_mutex *audio_mutex = NULL;
+static OpusEncoder *voice_encoder = NULL;
+static OpusDecoder *voice_decoder = NULL;
 
 static int16_t local_buffer[VOICE_CAPTURE_BUFFER_SAMPLES];
 static int local_read_pos = 0;
@@ -304,6 +307,39 @@ void voicechat_init()
         return;
     }
 
+    int opus_error = OPUS_OK;
+    voice_encoder = opus_encoder_create(SAMPLE_RATE, CHANNELS, OPUS_APPLICATION_VOIP, &opus_error);
+    if(!voice_encoder || opus_error != OPUS_OK)
+    {
+        conoutf("VoiceChat: Opus encoder creation failed");
+        if(voice_encoder) opus_encoder_destroy(voice_encoder);
+        voice_encoder = NULL;
+        if(voice_encoder) opus_encoder_destroy(voice_encoder);
+        if(voice_decoder) opus_decoder_destroy(voice_decoder);
+        voice_encoder = NULL;
+        voice_decoder = NULL;
+        SDL_DestroyMutex(audio_mutex);
+        audio_mutex = NULL;
+        return;
+    }
+    voice_decoder = opus_decoder_create(SAMPLE_RATE, CHANNELS, &opus_error);
+    if(!voice_decoder || opus_error != OPUS_OK)
+    {
+        conoutf("VoiceChat: Opus decoder creation failed");
+        if(voice_decoder) opus_decoder_destroy(voice_decoder);
+        voice_decoder = NULL;
+        opus_encoder_destroy(voice_encoder);
+        voice_encoder = NULL;
+        SDL_DestroyMutex(audio_mutex);
+        audio_mutex = NULL;
+        return;
+    }
+    opus_encoder_ctl(voice_encoder, OPUS_SET_BITRATE(24000));
+    opus_encoder_ctl(voice_encoder, OPUS_SET_COMPLEXITY(5));
+    opus_encoder_ctl(voice_encoder, OPUS_SET_SIGNAL(OPUS_SIGNAL_VOICE));
+    opus_encoder_ctl(voice_encoder, OPUS_SET_INBAND_FEC(1));
+    opus_encoder_ctl(voice_encoder, OPUS_SET_PACKET_LOSS_PERC(10));
+
     SDL_AudioSpec desired_capture;
     SDL_zero(desired_capture);
 
@@ -400,7 +436,7 @@ void voicechat_init()
     SDL_PauseAudioDevice(playback_device, 0);
 
     conoutf(
-        "VoiceChat: initialized 48kHz mono 16-bit 10ms"
+        "VoiceChat: initialized Opus 48kHz mono 24kbps 10ms"
     );
 }
 
@@ -426,6 +462,11 @@ void voicechat_shutdown()
         SDL_CloseAudioDevice(playback_device);
         playback_device = 0;
     }
+
+    if(voice_encoder) opus_encoder_destroy(voice_encoder);
+    if(voice_decoder) opus_decoder_destroy(voice_decoder);
+    voice_encoder = NULL;
+    voice_decoder = NULL;
 
     if(audio_mutex)
     {
@@ -483,84 +524,47 @@ bool voicechat_is_speaking()
 
 void voicechat_receive(int sender, const uchar *data, int len)
 {
-    if(!initialized || !audio_mutex)
+    if(!initialized || !audio_mutex || !voice_decoder)
         return;
-
     if(sender < 0 || sender >= VOICE_MAX_CLIENTS)
         return;
-
-    if(!data || len <= 0 || len > VOICE_MAX_PACKET)
+    if(!data || len <= 0 || len > VOICE_MAX_ENCODED_FRAME)
         return;
 
-    if(len < VOICE_PACKET_HEADER)
+    int16_t decoded[VOICE_FRAME_SAMPLES];
+    const int decoded_samples = opus_decode(voice_decoder, data, len, decoded, VOICE_FRAME_SAMPLES, 0);
+    if(decoded_samples != VOICE_FRAME_SAMPLES)
         return;
-
-    const uint32_t magic =
-        ((uint32_t)data[0] << 24) |
-        ((uint32_t)data[1] << 16) |
-        ((uint32_t)data[2] << 8) |
-        ((uint32_t)data[3]);
-
-    if(magic != VOICE_PACKET_MAGIC)
-        return;
-
-    const int payload_len =
-        (int)data[6] |
-        ((int)data[7] << 8);
-
-    if(payload_len != VOICE_FRAME_BYTES)
-        return;
-
-    if(payload_len + VOICE_PACKET_HEADER != len)
-        return;
-
-    if(payload_len <= 0 || payload_len > VOICE_FRAME_BYTES)
-        return;
-
-    const int16_t *samples =
-        (const int16_t *)(data + VOICE_PACKET_HEADER);
 
     SDL_LockMutex(audio_mutex);
-
     VoiceBuffer &v = remote[sender];
-
     if(v.count > VOICE_MAX_BUFFER_SAMPLES)
     {
         v.read_pos = v.write_pos;
         v.count = 0;
     }
-
     if(v.count > VOICE_TARGET_BUFFER_SAMPLES * 2)
     {
         SDL_UnlockMutex(audio_mutex);
         return;
     }
-
     for(int i = 0; i < VOICE_FRAME_SAMPLES; ++i)
     {
         if(v.count >= VOICE_REMOTE_BUFFER_SAMPLES)
         {
             v.read_pos++;
-
             if(v.read_pos >= VOICE_REMOTE_BUFFER_SAMPLES)
                 v.read_pos = 0;
-
             v.count--;
         }
-
-        v.data[v.write_pos] = samples[i];
-
+        v.data[v.write_pos] = decoded[i];
         v.write_pos++;
-
         if(v.write_pos >= VOICE_REMOTE_BUFFER_SAMPLES)
             v.write_pos = 0;
-
         v.count++;
     }
-
     v.last_packet = SDL_GetTicks();
     v.speaking = true;
-
     SDL_UnlockMutex(audio_mutex);
 }
 
@@ -615,45 +619,31 @@ static bool get_local_sample(int16_t &sample)
 
 static void send_voice_frame()
 {
-    if(send_frame_count != VOICE_FRAME_SAMPLES)
+    if(send_frame_count != VOICE_FRAME_SAMPLES || !voice_encoder)
         return;
-
     int sender = player1 ? player1->clientnum : -1;
-
     if(sender < 0 || sender >= VOICE_MAX_CLIENTS)
     {
         send_frame_count = 0;
         return;
     }
-
     uchar packetdata[VOICE_MAX_PACKET];
-
-    packetdata[0] = (VOICE_PACKET_MAGIC >> 24) & 0xFF;
-    packetdata[1] = (VOICE_PACKET_MAGIC >> 16) & 0xFF;
-    packetdata[2] = (VOICE_PACKET_MAGIC >> 8) & 0xFF;
-    packetdata[3] = VOICE_PACKET_MAGIC & 0xFF;
-
-    packetdata[4] = sender & 0xFF;
-    packetdata[5] = (sender >> 8) & 0xFF;
-
-    packetdata[6] = VOICE_FRAME_BYTES & 0xFF;
-    packetdata[7] = (VOICE_FRAME_BYTES >> 8) & 0xFF;
-
-    memcpy(
-        packetdata + VOICE_PACKET_HEADER,
-        send_frame,
-        VOICE_FRAME_BYTES
-    );
-
-    ENetPacket *packet = enet_packet_create(
-        packetdata,
-        VOICE_MAX_PACKET,
-        ENET_PACKET_FLAG_UNRELIABLE_FRAGMENT
-    );
-
-    if(packet)
-        sendpackettoserv(1, packet);
-
+    const int encoded_len = opus_encode(voice_encoder, send_frame, VOICE_FRAME_SAMPLES,
+                                        packetdata + VOICE_PACKET_HEADER, VOICE_MAX_ENCODED_FRAME);
+    if(encoded_len > 0 && encoded_len <= VOICE_MAX_ENCODED_FRAME)
+    {
+        packetdata[0] = (VOICE_PACKET_MAGIC >> 24) & 0xFF;
+        packetdata[1] = (VOICE_PACKET_MAGIC >> 16) & 0xFF;
+        packetdata[2] = (VOICE_PACKET_MAGIC >> 8) & 0xFF;
+        packetdata[3] = VOICE_PACKET_MAGIC & 0xFF;
+        packetdata[4] = sender & 0xFF;
+        packetdata[5] = (sender >> 8) & 0xFF;
+        packetdata[6] = encoded_len & 0xFF;
+        packetdata[7] = (encoded_len >> 8) & 0xFF;
+        ENetPacket *packet = enet_packet_create(packetdata, VOICE_PACKET_HEADER + encoded_len, 0);
+        if(packet)
+            sendpackettoserv(1, packet);
+    }
     send_sequence++;
     send_frame_count = 0;
 }
