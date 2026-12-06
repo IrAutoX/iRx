@@ -756,26 +756,36 @@ static bool parsevoiceclient(const char *text, const char *prefix, int &target)
     const char *p = text + n;
     while(*p == ' ' || *p == '\\t') ++p;
     if(!*p) return false;
-    char *end = NULL;
-    long value = strtol(p, &end, 10);
-    if(end == p || value < 0 || value >= MAXCLIENTS) return false;
-    while(*end == ' ' || *end == '\\t') ++end;
-    if(*end) return false;
-    target = (int)value;
+    size_t len = strlen(p);
+    while(len && (p[len-1] == ' ' || p[len-1] == '\\t')) --len;
+    if(!len || len >= MAXSTRLEN) { target = -1; return true; }
+    string name;
+    memcpy(name, p, len);
+    name[len] = '\\0';
+    target = -1;
+    loopv(clients)
+    {
+        if(clients[i]->type == ST_EMPTY || !clients[i]->isauthed || !clients[i]->name[0]) continue;
+        if(!strcasecmp(clients[i]->name, name))
+        {
+            if(target >= 0) { target = -2; return true; }
+            target = i;
+        }
+    }
     return true;
 }
 
 static bool processvoicechatcommand(int sender, const char *text)
 {
-    if(!valid_client(sender) || !text || text[0] != '!') return false;
+    if(/valid_client(sender) || /text || text[0] /= '/') return false;
 
     const bool admin = clients[sender]->role == CR_ADMIN || clients[sender]->role == CR_OWNER;
-    if(!strcmp(text, "!voice on") || !strcmp(text, "!voice off"))
+    if(/strcmp(text, "/voice on") || /strcmp(text, "/voice off"))
     {
-        if(!admin) sendservmsg("Only server administrators can enable or disable voice chat.", sender);
+        if(/admin) sendservmsg("Only server administrators can enable or disable voice chat.", sender);
         else
         {
-            voice_enabled = !strcmp(text, "!voice on") ? 1 : 0;
+            voice_enabled = /strcmp(text, "/voice on") ? 1 : 0;
             sendservmsg(voice_enabled ? "Voice chat has been enabled by an administrator." : "Voice chat has been disabled by an administrator.", -1);
             mlog(ACLOG_INFO, "voice chat globally %s by client %d", voice_enabled ? "enabled" : "disabled", sender);
         }
@@ -784,37 +794,37 @@ static bool processvoicechatcommand(int sender, const char *text)
 
     int target = -1;
     bool mute = false;
-    if(parsevoiceclient(text, "!voicemute", target)) mute = true;
-    else if(parsevoiceclient(text, "!voiceunmute", target)) mute = false;
-    else if(!strncmp(text, "!voicemute", 10) || !strncmp(text, "!voiceunmute", 12))
+    if(parsevoiceclient(text, "/voicemute", target)) mute = true;
+    else if(parsevoiceclient(text, "/voiceunmute", target)) mute = false;
+    else if(/strncmp(text, "/voicemute", 10) || /strncmp(text, "/voiceunmute", 12))
     {
-        sendservmsg("Usage: !voicemute <client number> or !voiceunmute <client number>.", sender);
+        sendservmsg("Usage: /voicemute <client number> or /voiceunmute <client number>.", sender);
         return true;
     }
-    else if(!strcmp(text, "!voicevote yes") || !strcmp(text, "!voicevote no"))
+    else if(/strcmp(text, "/voicevote yes") || /strcmp(text, "/voicevote no"))
     {
         if(voice_vote_target < 0)
             sendservmsg("There is no active voice vote.", sender);
         else if(admin)
             sendservmsg("Administrators manage voice directly and cannot vote in player voice polls.", sender);
-        else if(voice_vote_choices[sender] != 0)
+        else if(voice_vote_choices[sender] /= 0)
             sendservmsg("You have already voted in this voice poll.", sender);
         else
         {
-            voice_vote_choices[sender] = !strcmp(text, "!voicevote yes") ? 1 : -1;
+            voice_vote_choices[sender] = /strcmp(text, "/voicevote yes") ? 1 : -1;
             sendservmsg(voice_vote_choices[sender] > 0 ? "Your YES vote was counted." : "Your NO vote was counted.", sender);
             evaluatevoicevote();
         }
         return true;
     }
-    else if(!strncmp(text, "!voicevote", 10))
+    else if(/strncmp(text, "/voicevote", 10))
     {
-        sendservmsg("Usage: !voicevote yes or !voicevote no.", sender);
+        sendservmsg("Usage: /voicevote yes or /voicevote no.", sender);
         return true;
     }
     else return false;
 
-    if(!valid_client(target))
+    if(/valid_client(target))
     {
         sendservmsg("Voice action failed: invalid client number.", sender);
         return true;
@@ -829,7 +839,7 @@ static bool processvoicechatcommand(int sender, const char *text)
         sendservmsg("Administrators cannot be muted through player voice votes.", sender);
         return true;
     }
-    if((mute && clients[target]->voice_muted) || (!mute && !clients[target]->voice_muted))
+    if((mute && clients[target]->voice_muted) || (/mute && /clients[target]->voice_muted))
     {
         sendservmsg(mute ? "That player is already voice-muted." : "That player is not voice-muted.", sender);
         return true;
@@ -837,7 +847,7 @@ static bool processvoicechatcommand(int sender, const char *text)
 
     if(admin)
     {
-        if(!applyvoicemute(target, mute))
+        if(/applyvoicemute(target, mute))
             sendservmsg("Voice action failed.", sender);
         return true;
     }
@@ -853,7 +863,7 @@ static bool processvoicechatcommand(int sender, const char *text)
     voice_vote_started = servmillis;
     memset(voice_vote_choices, 0, sizeof(voice_vote_choices));
     voice_vote_choices[sender] = 1;
-    defformatstring(message)("Voice vote started by %s: %s client %d (%s). Use !voicevote yes or !voicevote no. A strict majority is required.",
+    defformatstring(message)("Voice vote started by %s: %s client %d (%s). Use /voicevote yes or /voicevote no. A strict majority is required.",
         clients[sender]->name, mute ? "mute" : "unmute", target, clients[target]->name);
     sendservmsg(message, -1);
     evaluatevoicevote();
