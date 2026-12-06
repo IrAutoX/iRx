@@ -32,6 +32,14 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Restore MSYS2 package download cache
+        uses: actions/cache@v4
+        with:
+          path: C:/msys64/var/cache/pacman/pkg
+          key: iRx-msys2-packages-${{ runner.os }}-${{ hashFiles('.github/workflows/windows-mingw32.yml') }}
+          restore-keys: |
+            iRx-msys2-packages-${{ runner.os }}-
+
       - name: Set up MSYS2 MinGW 32-bit
         uses: msys2/setup-msys2@v2
         with:
