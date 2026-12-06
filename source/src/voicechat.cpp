@@ -66,6 +66,20 @@ static uint16_t send_sequence = 0;
 static float dc_filter_x = 0.0f;
 static float dc_filter_y = 0.0f;
 
+static void destroy_opus()
+{
+    if(voice_encoder)
+        opus_encoder_destroy(voice_encoder);
+    voice_encoder = NULL;
+
+    for(int i = 0; i < VOICE_MAX_CLIENTS; ++i)
+    {
+        if(voice_decoders[i])
+            opus_decoder_destroy(voice_decoders[i]);
+        voice_decoders[i] = NULL;
+    }
+}
+
 static int clamp_sample(int value)
 {
     if(value > 32767)
@@ -369,6 +383,7 @@ void voicechat_init()
     {
         conoutf("VoiceChat: microphone open failed: %s", SDL_GetError());
 
+        destroy_opus();
         SDL_DestroyMutex(audio_mutex);
         audio_mutex = NULL;
 
@@ -470,13 +485,7 @@ void voicechat_shutdown()
         playback_device = 0;
     }
 
-    if(voice_encoder) opus_encoder_destroy(voice_encoder);
-    for(int i = 0; i < VOICE_MAX_CLIENTS; ++i)
-    {
-        if(voice_decoders[i]) opus_decoder_destroy(voice_decoders[i]);
-        voice_decoders[i] = NULL;
-    }
-    voice_encoder = NULL;
+    destroy_opus();
 
     if(audio_mutex)
     {
