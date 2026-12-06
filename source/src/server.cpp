@@ -609,6 +609,9 @@ void changematchteamsize(int newteamsize)
     }
 }
 
+SERVPARLIST(voice_enabled, 0, 1, 1, endis, "sEnable or disable voice chat on this server");
+SERVSTR(voice_muted_clients, "", 0, 255, FTXT__FORMATSTRING, "sComma-separated client numbers blocked from voice chat");
+
 #define VOICE_PACKET_MAGIC 0x49525643
 #define VOICE_MAX_FRAME 4096
 
@@ -734,12 +737,7 @@ static void evaluatevoicevote()
     {
         const int target = voice_vote_target;
         const bool mute = voice_vote_action > 0;
-        if(applyvoicemute(target, mute))
-        {
-            defformatstring(message)("Voice vote passed: %s was %s.",
-                clients[target]->name, mute ? "muted" : "unmuted");
-            sendservmsg(message, -1);
-        }
+        applyvoicemute(target, mute);
         resetvoicevote();
     }
     else if(no >= eligible - majority + 1 || servmillis - voice_vote_started >= 30000)
@@ -3393,9 +3391,6 @@ void polldeferredprocessing()
 // could be extended to move more gameplay to server (at expense of lag)
 
 SERVPARLIST(auth_verify_ip, 0, 0, 0, endis, "sVerify server IP reported by the client during auth");
-SERVPARLIST(voice_enabled, 0, 1, 1, endis, "sEnable or disable voice chat on this server");
-SERVSTR(voice_muted_clients, "", 0, 255, FTXT__FORMATSTRING, "sComma-separated client numbers blocked from voice chat");
-
 void process(ENetPacket *packet, int sender, int chan)
 {
     ucharbuf p(packet->data, packet->dataLength);
