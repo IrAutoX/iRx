@@ -612,6 +612,8 @@ void changematchteamsize(int newteamsize)
 SERVPARLIST(voice_enabled, 0, 1, 1, endis, "sEnable or disable voice chat on this server");
 SERVSTR(voice_muted_clients, "", 0, 255, FTXT__FORMATSTRING, "sComma-separated client numbers blocked from voice chat");
 
+void sendservmsg(const char *msg, int cn = -1);
+
 #define VOICE_PACKET_MAGIC 0x49525643
 #define VOICE_MAX_FRAME 4096
 
@@ -996,7 +998,7 @@ void sendf(int cn, int chan, const char *format, ...)
     sendpacket(cn, chan, p.finalize(), exclude);
 }
 
-void sendservmsg(const char *msg, int cn = -1)
+void sendservmsg(const char *msg, int cn)
 {
     sendf(cn, 1, "ris", SV_SERVMSG, msg);
 }
