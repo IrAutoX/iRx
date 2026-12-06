@@ -577,7 +577,6 @@ case ENET_EVENT_TYPE_RECEIVE:
                sender != getclientnum() &&
                len > 0 &&
                len <= VOICE_MAX_FRAME &&
-               len % 2 == 0 &&
                event.packet->dataLength == 8 + len)
             {
                 voicechat_receive(
