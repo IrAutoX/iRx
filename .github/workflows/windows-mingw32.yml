@@ -132,7 +132,7 @@ jobs:
             test -s "source/lib/$library"
           done
           for library in libSDL2.a libSDL2_image.a libOpenAL32.a libogg.a libvorbis.a libvorbisfile.a liblibjpeg-9.a liblibpng16-16.a libz.a; do
-            i686-w64-mingw32-objdump -f "source/lib/$library" | grep -q 'architecture: i386'
+            objdump -f "source/lib/$library" | grep -q 'architecture: i386'
           done
 
       - name: Restore or build static 32-bit Opus
@@ -198,10 +198,10 @@ jobs:
           set -euxo pipefail
           test -s bin_win32/ac_client.exe
           test -s bin_win32/ac_server.exe
-          i686-w64-mingw32-objdump -f bin_win32/ac_client.exe
-          i686-w64-mingw32-objdump -f bin_win32/ac_server.exe
-          i686-w64-mingw32-objdump -f bin_win32/ac_client.exe | grep -q 'architecture: i386'
-          i686-w64-mingw32-objdump -f bin_win32/ac_server.exe | grep -q 'architecture: i386'
+          objdump -f bin_win32/ac_client.exe
+          objdump -f bin_win32/ac_server.exe
+          objdump -f bin_win32/ac_client.exe | grep -q 'architecture: i386'
+          objdump -f bin_win32/ac_server.exe | grep -q 'architecture: i386'
 
       - name: Assemble Windows runtime package
         run: |
