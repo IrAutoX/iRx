@@ -1,0 +1,112 @@
+name: Windows 32-bit (MSYS2 MinGW)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "source/**"
+      - ".github/workflows/windows-mingw32.yml"
+  pull_request:
+    paths:
+      - "source/**"
+      - ".github/workflows/windows-mingw32.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mingw32-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up MSYS2 MinGW 32-bit
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW32
+          update: true
+          install: >-
+            mingw-w64-i686-toolchain
+            mingw-w64-i686-make
+            mingw-w64-i686-SDL2
+            mingw-w64-i686-SDL2_image
+            mingw-w64-i686-enet
+            mingw-w64-i686-openal
+            mingw-w64-i686-libvorbis
+            mingw-w64-i686-zlib
+            git
+            make
+
+      - name: Verify 32-bit toolchain and dependencies
+        run: |
+          set -euxo pipefail
+          test "$(uname -m)" = "i686"
+          command -v i686-w64-mingw32-g++
+          i686-w64-mingw32-g++ -dumpmachine
+          pacman -Q mingw-w64-i686-enet mingw-w64-i686-SDL2
+
+      - name: Prepare missing Windows resource script
+        run: |
+          set -euxo pipefail
+          mkdir -p source/vcpp
+          if [ ! -f source/vcpp/assaultcube.rc ]; then
+            cat > source/vcpp/assaultcube.rc <<'EOF'
+          1 VERSIONINFO
+           FILEVERSION 1,0,0,0
+           PRODUCTVERSION 1,0,0,0
+           FILEOS 0x40004
+           FILETYPE 0x1
+          BEGIN
+              BLOCK "StringFileInfo"
+              BEGIN
+                  BLOCK "040904B0"
+                  BEGIN
+                      VALUE "FileDescription", "iRx Client"
+                      VALUE "ProductName", "iRx"
+                  END
+              END
+              BLOCK "VarFileInfo"
+              BEGIN
+                  VALUE "Translation", 0x0409, 1200
+              END
+          END
+          EOF
+          fi
+
+      - name: Build client and dedicated server
+        run: |
+          set -euxo pipefail
+          cd source/src
+          make -j"$(nproc)" CXX=i686-w64-mingw32-g++ client server
+
+      - name: Verify executable architecture
+        run: |
+          set -euxo pipefail
+          test -s bin_win32/ac_client.exe
+          test -s bin_win32/ac_server.exe
+          i686-w64-mingw32-objdump -f bin_win32/ac_client.exe
+          i686-w64-mingw32-objdump -f bin_win32/ac_server.exe
+          i686-w64-mingw32-objdump -f bin_win32/ac_client.exe | grep -q 'architecture: i386'
+          i686-w64-mingw32-objdump -f bin_win32/ac_server.exe | grep -q 'architecture: i386'
+
+      - name: Upload EXE files only
+        uses: actions/upload-artifact@v4
+        with:
+          name: iRx-Windows-32bit-EXE
+          path: |
+            bin_win32/ac_client.exe
+            bin_win32/ac_server.exe
+          if-no-files-found: error
+          compression-level: 0
