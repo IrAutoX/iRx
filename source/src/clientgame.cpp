@@ -995,7 +995,7 @@ void dokill(playerent *pl, playerent *act, bool gib, int gun)
         if(hsLight == -2) hsLight = audiomgr.addsound("packages/audio/player/hs2.wav", 100, 0, false, gamesounds, true, 40);
         if(hsHeavy == -2) hsHeavy = audiomgr.addsound("packages/audio/player/hs1.wav", 100, 0, false, gamesounds, true, 40);
         int nearby = (gun == GUN_SHOTGUN || gun == GUN_SNIPER || gun == GUN_GRENADE) ? hsHeavy : hsLight;
-        if(nearby >= 0 && act) audiomgr.playsound(nearby, act, SP_HIGH);
+        if(nearby >= 0 && act && act != player1) audiomgr.playsound(nearby, act, SP_HIGH);
         if(act == player1 && hsLocal >= 0) audiomgr.playsound(hsLocal, SP_HIGH);
     }
 
