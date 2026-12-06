@@ -98,30 +98,36 @@ jobs:
           test -f source/enet/include/enet/enet.h
           test -f source/lib/enet.lib
 
-      - name: Restore SDL2 headers from cached upstream source
+      - name: Restore Vorbis headers cache
         uses: actions/cache@v4
         with:
-          path: .github-cache/SDL2
-          key: iRx-sdl2-headers-2.0.12-${{ runner.os }}
+          path: .github-cache/vorbis
+          key: iRx-vorbis-headers-1.3.7-${{ runner.os }}
           save-always: true
 
-      - name: Prepare SDL2 headers
+      - name: Prepare bundled include tree
         run: |
           set -euxo pipefail
-          if [ ! -s .github-cache/SDL2/include/SDL_video.h ]; then
-            rm -rf .github-cache/SDL2
-            mkdir -p .github-cache
-            git clone --depth 1 --branch release-2.0.12 https://github.com/libsdl-org/SDL.git .github-cache/SDL2
+          mkdir -p .github-cache source/include/vorbis
+          if [ ! -s .github-cache/vorbis/include/vorbis/vorbisfile.h ]; then
+            rm -rf .github-cache/vorbis
+            git clone --depth 1 --branch v1.3.7 https://github.com/xiph/vorbis.git .github-cache/vorbis
           fi
-          for header in .github-cache/SDL2/include/SDL_*.h; do
+          for header in .github-cache/vorbis/include/vorbis/*.h; do
             name="$(basename "$header")"
-            if [ ! -s "source/include/$name" ]; then
-              cp "$header" "source/include/$name"
+            if [ ! -s "source/include/vorbis/$name" ]; then
+              cp "$header" "source/include/vorbis/$name"
             fi
           done
-          test -s source/include/SDL_video.h
-          test -s source/include/SDL_thread.h
+          test -s source/include/SDL.h
+          test -s source/include/SDL_image.h
           test -s source/include/SDL_syswm.h
+          test -s source/include/AL/al.h
+          test -s source/include/GL/glext.h
+          test -s source/include/ogg/ogg.h
+          test -s source/include/vorbis/vorbisfile.h
+          test -s source/include/vorbis/codec.h
+          test -s source/include/jpeglib.h
 
       - name: Verify 32-bit toolchain and dependencies
         run: |
