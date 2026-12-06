@@ -317,10 +317,12 @@ void audiomanager::updateplayerfootsteps(playerent *p)
     static int customfootsteps = -2;
     if(customfootsteps == -2) customfootsteps = addsound("player/footsteps.ogg", 100, 0, false, gamesounds, true, footstepradius);
 
-    physentreference ref(p);
+    bool local = (p == player1);
+    camerareference localref;
+    physentreference playerref(p);
+    const worldobjreference &ref = local ? static_cast<const worldobjreference &>(localref) : static_cast<const worldobjreference &>(playerref);
     location *step = customfootsteps >= 0 ? locations.find(customfootsteps, &ref, gamesounds) : NULL;
 
-    bool local = (p == player1);
     bool inrange = footsteps && (local || (camera1->o.dist(p->o) < footstepradius));
 
     if(!footsteps || (local && !localfootsteps) || !inrange || p->state != CS_ALIVE || lastmillis-p->lastpain < 300 || (!p->onfloor && p->timeinair>50) || (!p->move && !p->strafe) || p->inwater)
