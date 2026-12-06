@@ -54,6 +54,12 @@ COMMANDF(voicechat_mode, "i", (int *mode)
     conoutf("VoiceChat: mode set to %s", voice_team_only ? "team-only" : "global");
 });
 
+COMMANDF(voicechat_toggle_mode, "", ()
+{
+    voice_team_only = !voice_team_only;
+    conoutf("VoiceChat: quick switch -> %s", voice_team_only ? "team-only" : "global");
+});
+
 COMMANDF(voicechat_bind, "s", (char *key)
 {
     if(!key || !key[0]) return;
@@ -145,6 +151,7 @@ COMMANDF(voicechatmenu, "", ()
     menuitemowned(menu, status, "", "Current voice routing mode");
     menuitemowned(menu, "Use Global", "voicechat_mode 0; voicechatmenu", "Send voice to all players");
     menuitemowned(menu, "Use Team-only", "voicechat_mode 1; voicechatmenu", "Send voice only to teammates");
+    menuitemowned(menu, voice_team_only ? "Quick Switch: Global" : "Quick Switch: Team-only", "voicechat_toggle_mode; voicechatmenu", "Instantly switch between global and team voice");
 
     defformatstring(bindlabel)("PTT key: %s", bind);
     menuitemowned(menu, bindlabel, "", "Current push-to-talk binding");
