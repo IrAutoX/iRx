@@ -679,6 +679,188 @@ static void sendvoicepacket(int sender, int mode, bool test, const uchar *data, 
         enet_packet_destroy(packet);
 }
 
+static int voice_vote_target = -1;
+static int voice_vote_action = 0;
+static int voice_vote_started = 0;
+static int voice_vote_choices[MAXCLIENTS] = { 0 };
+
+static void resetvoicevote()
+{
+    voice_vote_target = -1;
+    voice_vote_action = 0;
+    voice_vote_started = 0;
+    memset(voice_vote_choices, 0, sizeof(voice_vote_choices));
+}
+
+static bool applyvoicemute(int target, bool muted)
+{
+    if(!valid_client(target) || clients[target]->role == CR_ADMIN || clients[target]->role == CR_OWNER)
+        return false;
+    clients[target]->voice_muted = muted;
+    defformatstring(message)("Voice chat: %s has been %s by server administration.",
+        clients[target]->name[0] ? clients[target]->name : "Player",
+        muted ? "muted" : "unmuted");
+    sendservmsg(message, -1);
+    mlog(ACLOG_INFO, "voice chat: client %d (%s) %s by administration",
+        target, clients[target]->name, muted ? "muted" : "unmuted");
+    return true;
+}
+
+static void evaluatevoicevote()
+{
+    if(voice_vote_target < 0) return;
+    if(!valid_client(voice_vote_target) || clients[voice_vote_target]->role == CR_ADMIN || clients[voice_vote_target]->role == CR_OWNER)
+    {
+        sendservmsg("Voice mute vote cancelled: target is no longer eligible.", -1);
+        resetvoicevote();
+        return;
+    }
+
+    int eligible = 0, yes = 0, no = 0;
+    loopv(clients) if(clients[i]->type != ST_EMPTY && clients[i]->isauthed && clients[i]->role != CR_ADMIN && clients[i]->role != CR_OWNER)
+    {
+        eligible++;
+        if(voice_vote_choices[i] > 0) yes++;
+        else if(voice_vote_choices[i] < 0) no++;
+    }
+    if(eligible <= 0)
+    {
+        resetvoicevote();
+        return;
+    }
+
+    const int majority = eligible / 2 + 1;
+    if(yes >= majority)
+    {
+        const int target = voice_vote_target;
+        const bool mute = voice_vote_action > 0;
+        if(applyvoicemute(target, mute))
+        {
+            defformatstring(message)("Voice vote passed: %s was %s.",
+                clients[target]->name, mute ? "muted" : "unmuted");
+            sendservmsg(message, -1);
+        }
+        resetvoicevote();
+    }
+    else if(no >= eligible - majority + 1 || servmillis - voice_vote_started >= 30000)
+    {
+        sendservmsg("Voice vote failed.", -1);
+        resetvoicevote();
+    }
+}
+
+static bool parsevoiceclient(const char *text, const char *prefix, int &target)
+{
+    const size_t n = strlen(prefix);
+    if(strncmp(text, prefix, n) || (text[n] != ' ' && text[n] != '\\t')) return false;
+    const char *p = text + n;
+    while(*p == ' ' || *p == '\\t') ++p;
+    if(!*p) return false;
+    char *end = NULL;
+    long value = strtol(p, &end, 10);
+    if(end == p || value < 0 || value >= MAXCLIENTS) return false;
+    while(*end == ' ' || *end == '\\t') ++end;
+    if(*end) return false;
+    target = (int)value;
+    return true;
+}
+
+static bool processvoicechatcommand(int sender, const char *text)
+{
+    if(!valid_client(sender) || !text || text[0] != '!') return false;
+
+    const bool admin = clients[sender]->role == CR_ADMIN || clients[sender]->role == CR_OWNER;
+    if(!strcmp(text, "!voice on") || !strcmp(text, "!voice off"))
+    {
+        if(!admin) sendservmsg("Only server administrators can enable or disable voice chat.", sender);
+        else
+        {
+            voice_enabled = !strcmp(text, "!voice on") ? 1 : 0;
+            sendservmsg(voice_enabled ? "Voice chat has been enabled by an administrator." : "Voice chat has been disabled by an administrator.", -1);
+            mlog(ACLOG_INFO, "voice chat globally %s by client %d", voice_enabled ? "enabled" : "disabled", sender);
+        }
+        return true;
+    }
+
+    int target = -1;
+    bool mute = false;
+    if(parsevoiceclient(text, "!voicemute", target)) mute = true;
+    else if(parsevoiceclient(text, "!voiceunmute", target)) mute = false;
+    else if(!strncmp(text, "!voicemute", 10) || !strncmp(text, "!voiceunmute", 12))
+    {
+        sendservmsg("Usage: !voicemute <client number> or !voiceunmute <client number>.", sender);
+        return true;
+    }
+    else if(!strcmp(text, "!voicevote yes") || !strcmp(text, "!voicevote no"))
+    {
+        if(voice_vote_target < 0)
+            sendservmsg("There is no active voice vote.", sender);
+        else if(admin)
+            sendservmsg("Administrators manage voice directly and cannot vote in player voice polls.", sender);
+        else if(voice_vote_choices[sender] != 0)
+            sendservmsg("You have already voted in this voice poll.", sender);
+        else
+        {
+            voice_vote_choices[sender] = !strcmp(text, "!voicevote yes") ? 1 : -1;
+            sendservmsg(voice_vote_choices[sender] > 0 ? "Your YES vote was counted." : "Your NO vote was counted.", sender);
+            evaluatevoicevote();
+        }
+        return true;
+    }
+    else if(!strncmp(text, "!voicevote", 10))
+    {
+        sendservmsg("Usage: !voicevote yes or !voicevote no.", sender);
+        return true;
+    }
+    else return false;
+
+    if(!valid_client(target))
+    {
+        sendservmsg("Voice action failed: invalid client number.", sender);
+        return true;
+    }
+    if(target == sender)
+    {
+        sendservmsg("You cannot start a voice mute vote against yourself.", sender);
+        return true;
+    }
+    if(clients[target]->role == CR_ADMIN || clients[target]->role == CR_OWNER)
+    {
+        sendservmsg("Administrators cannot be muted through player voice votes.", sender);
+        return true;
+    }
+    if((mute && clients[target]->voice_muted) || (!mute && !clients[target]->voice_muted))
+    {
+        sendservmsg(mute ? "That player is already voice-muted." : "That player is not voice-muted.", sender);
+        return true;
+    }
+
+    if(admin)
+    {
+        if(!applyvoicemute(target, mute))
+            sendservmsg("Voice action failed.", sender);
+        return true;
+    }
+
+    if(voice_vote_target >= 0)
+    {
+        sendservmsg("Another voice vote is already active.", sender);
+        return true;
+    }
+
+    voice_vote_target = target;
+    voice_vote_action = mute ? 1 : -1;
+    voice_vote_started = servmillis;
+    memset(voice_vote_choices, 0, sizeof(voice_vote_choices));
+    voice_vote_choices[sender] = 1;
+    defformatstring(message)("Voice vote started by %s: %s client %d (%s). Use !voicevote yes or !voicevote no. A strict majority is required.",
+        clients[sender]->name, mute ? "mute" : "unmute", target, clients[target]->name);
+    sendservmsg(message, -1);
+    evaluatevoicevote();
+    return true;
+}
+
+
 void changemastermode(int newmode)
 {
     if(sg->mastermode != newmode)
@@ -3519,6 +3701,7 @@ void process(ENetPacket *packet, int sender, int chan)
                 filtertext(text, text, FTXT__CHAT);
                 if(*text)
                 {
+                    if(processvoicechatcommand(sender, text)) break;
                     bool canspeech = forbiddenlist.canspeech(text);
                     if(!spamdetect(cl, text) && canspeech)
                     {
@@ -4515,6 +4698,7 @@ void resetserverifempty()
 void sendworldstate()
 {
     static enet_uint32 lastsend = 0;
+    evaluatevoicevote();
     if(clients.empty()) return;
     enet_uint32 curtime = enet_time_get()-lastsend;
     if(curtime<40) return;

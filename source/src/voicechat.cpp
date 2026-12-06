@@ -212,7 +212,7 @@ static void capture_callback(void *userdata, Uint8 *stream, int len)
     float output_frame[VOICE_FRAME_SAMPLES];
     for(int i = 0; i < samples; ++i)
     {
-        capture_frame[capture_frame_count++] = (float)input[i] / 32768.0f;
+        capture_frame[capture_frame_count++] = (float)input[i];
         if(capture_frame_count == VOICE_FRAME_SAMPLES)
         {
             for(int j = 0; j < VOICE_FRAME_SAMPLES; ++j)
@@ -220,11 +220,11 @@ static void capture_callback(void *userdata, Uint8 *stream, int len)
             if(voice_preprocess)
                 speex_preprocess_run(voice_preprocess, speex_frame);
             for(int j = 0; j < VOICE_FRAME_SAMPLES; ++j)
-                capture_frame[j] = (float)speex_frame[j] / 32768.0f;
+                capture_frame[j] = (float)speex_frame[j];
             rnnoise_process_frame(voice_denoiser, output_frame, capture_frame);
             for(int j = 0; j < VOICE_FRAME_SAMPLES; ++j)
             {
-                float value = output_frame[j] * 32768.0f;
+                float value = output_frame[j];
                 if(value > 32767.0f) value = 32767.0f;
                 if(value < -32768.0f) value = -32768.0f;
                 denoised[j] = (int16_t)value;
@@ -416,7 +416,7 @@ void voicechat_init()
     }
 
     int speex_denoise = 1;
-    int speex_noise_suppress = -18;
+    int speex_noise_suppress = -12;
     int speex_agc = 0;
     int speex_vad = 0;
     int speex_dereverb = 0;
@@ -588,7 +588,7 @@ void voicechat_set_ptt(bool active)
             voice_preprocess = speex_preprocess_state_init(VOICE_FRAME_SAMPLES, SAMPLE_RATE);
             if(voice_preprocess)
             {
-                int denoise = 1, noise_suppress = -18, agc = 0, vad = 0, dereverb = 0;
+                int denoise = 1, noise_suppress = -12, agc = 0, vad = 0, dereverb = 0;
                 speex_preprocess_ctl(voice_preprocess, SPEEX_PREPROCESS_SET_DENOISE, &denoise);
                 speex_preprocess_ctl(voice_preprocess, SPEEX_PREPROCESS_SET_NOISE_SUPPRESS, &noise_suppress);
                 speex_preprocess_ctl(voice_preprocess, SPEEX_PREPROCESS_SET_AGC, &agc);
