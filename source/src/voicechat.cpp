@@ -7,6 +7,7 @@
 #include <string.h>
 #include <math.h>
 #include <opus/opus.h>
+#include <rnnoise.h>
 
 extern void sendpackettoserv(int chan, ENetPacket *packet);
 extern int connected;
@@ -48,6 +49,9 @@ static SDL_AudioSpec playback_spec;
 static SDL_mutex *audio_mutex = NULL;
 static OpusEncoder *voice_encoder = NULL;
 static OpusDecoder *voice_decoders[VOICE_MAX_CLIENTS] = { NULL };
+static DenoiseState *voice_denoiser = NULL;
+static float capture_frame[VOICE_FRAME_SAMPLES];
+static int capture_frame_count = 0;
 
 static int16_t local_buffer[VOICE_CAPTURE_BUFFER_SAMPLES];
 static int local_read_pos = 0;
@@ -69,9 +73,6 @@ static uint16_t send_sequence = 0;
 VARP(voice_team_only, 0, 0, 1);
 SVARP(voice_ptt_bind, "Z");
 
-static float dc_filter_x = 0.0f;
-static float dc_filter_y = 0.0f;
-static float noise_floor = 180.0f;
 static int voice_network_state = -1;
 
 static void destroy_opus()
@@ -86,6 +87,12 @@ static void destroy_opus()
             opus_decoder_destroy(voice_decoders[i]);
         voice_decoders[i] = NULL;
     }
+
+    if(voice_denoiser)
+        rnnoise_destroy(voice_denoiser);
+    voice_denoiser = NULL;
+    capture_frame_count = 0;
+    memset(capture_frame, 0, sizeof(capture_frame));
 }
 
 static int clamp_sample(int value)
@@ -99,35 +106,29 @@ static int clamp_sample(int value)
     return value;
 }
 
-static int16_t process_capture_sample(int16_t sample)
+static void queue_capture_samples(const int16_t *samples, int count)
 {
-    const float x = (float)sample;
-    float y = x - dc_filter_x + dc_filter_y * 0.995f;
-    dc_filter_x = x;
-    dc_filter_y = y;
+    if(!audio_mutex || !samples || count <= 0)
+        return;
 
-    const float magnitude = fabsf(y);
-    if(magnitude < noise_floor * 2.2f)
+    SDL_LockMutex(audio_mutex);
+    for(int i = 0; i < count; ++i)
     {
-        const float rate = magnitude < noise_floor ? 0.0025f : 0.00015f;
-        noise_floor += (magnitude - noise_floor) * rate;
-        if(noise_floor < 60.0f) noise_floor = 60.0f;
-        if(noise_floor > 1800.0f) noise_floor = 1800.0f;
+        if(local_count >= VOICE_CAPTURE_BUFFER_SAMPLES)
+        {
+            local_read_pos++;
+            if(local_read_pos >= VOICE_CAPTURE_BUFFER_SAMPLES)
+                local_read_pos = 0;
+            local_count--;
+        }
+        local_buffer[local_write_pos] = samples[i];
+        local_write_pos++;
+        if(local_write_pos >= VOICE_CAPTURE_BUFFER_SAMPLES)
+            local_write_pos = 0;
+        local_count++;
     }
-
-    const float threshold = noise_floor * 2.4f > 180.0f ? noise_floor * 2.4f : 180.0f;
-    float gain = 1.0f;
-    if(magnitude < threshold)
-        gain = 0.10f;
-    else if(magnitude < threshold * 2.5f)
-        gain = 0.10f + 0.90f * ((magnitude - threshold) / (threshold * 1.5f));
-
-    y *= gain;
-    if(y > 32767.0f) y = 32767.0f;
-    if(y < -32768.0f) y = -32768.0f;
-    return (int16_t)y;
+    SDL_UnlockMutex(audio_mutex);
 }
-
 static void clear_local_buffer()
 {
     if(!audio_mutex)
@@ -176,23 +177,14 @@ static void clear_all_remote()
 
 static void capture_callback(void *userdata, Uint8 *stream, int len)
 {
-    if(!stream || len <= 0)
+    if(!stream || len <= 0 || !ptt_active || !voice_denoiser)
     {
         speaking = false;
+        capture_frame_count = 0;
         return;
     }
 
-    if(!ptt_active)
-    {
-        speaking = false;
-        return;
-    }
-
-    if(!audio_mutex)
-        return;
-
-    int samples = len / (int)sizeof(int16_t);
-
+    const int samples = len / (int)sizeof(int16_t);
     if(samples <= 0)
     {
         speaking = false;
@@ -200,49 +192,34 @@ static void capture_callback(void *userdata, Uint8 *stream, int len)
     }
 
     const int16_t *input = (const int16_t *)stream;
-
     int peak = 0;
-
     for(int i = 0; i < samples; ++i)
     {
-        int value = input[i];
-
-        if(value < 0)
-            value = -value;
-
+        const int value = input[i] < 0 ? -(int)input[i] : (int)input[i];
         if(value > peak)
             peak = value;
     }
-
     speaking = peak > 350;
 
-    SDL_LockMutex(audio_mutex);
-
+    int16_t denoised[VOICE_FRAME_SAMPLES];
+    float output_frame[VOICE_FRAME_SAMPLES];
     for(int i = 0; i < samples; ++i)
     {
-        int16_t value = process_capture_sample(input[i]);
-
-        if(local_count >= VOICE_CAPTURE_BUFFER_SAMPLES)
+        capture_frame[capture_frame_count++] = (float)input[i] / 32768.0f;
+        if(capture_frame_count == VOICE_FRAME_SAMPLES)
         {
-            local_read_pos++;
-
-            if(local_read_pos >= VOICE_CAPTURE_BUFFER_SAMPLES)
-                local_read_pos = 0;
-
-            local_count--;
+            rnnoise_process_frame(voice_denoiser, output_frame, capture_frame);
+            for(int j = 0; j < VOICE_FRAME_SAMPLES; ++j)
+            {
+                float value = output_frame[j] * 32768.0f;
+                if(value > 32767.0f) value = 32767.0f;
+                if(value < -32768.0f) value = -32768.0f;
+                denoised[j] = (int16_t)value;
+            }
+            queue_capture_samples(denoised, VOICE_FRAME_SAMPLES);
+            capture_frame_count = 0;
         }
-
-        local_buffer[local_write_pos] = value;
-
-        local_write_pos++;
-
-        if(local_write_pos >= VOICE_CAPTURE_BUFFER_SAMPLES)
-            local_write_pos = 0;
-
-        local_count++;
     }
-
-    SDL_UnlockMutex(audio_mutex);
 }
 
 static void playback_callback(void *userdata, Uint8 *stream, int len)
@@ -405,6 +382,25 @@ void voicechat_init()
             return;
         }
     }
+    voice_denoiser = rnnoise_create(NULL);
+    if(!voice_denoiser)
+    {
+        conoutf("VoiceChat: RNNoise state creation failed");
+        destroy_opus();
+        SDL_DestroyMutex(audio_mutex);
+        audio_mutex = NULL;
+        return;
+    }
+
+    if(rnnoise_get_frame_size() != VOICE_FRAME_SAMPLES)
+    {
+        conoutf("VoiceChat: RNNoise frame size mismatch");
+        destroy_opus();
+        SDL_DestroyMutex(audio_mutex);
+        audio_mutex = NULL;
+        return;
+    }
+
     opus_encoder_ctl(voice_encoder, OPUS_SET_BITRATE(32000));
     opus_encoder_ctl(voice_encoder, OPUS_SET_COMPLEXITY(8));
     opus_encoder_ctl(voice_encoder, OPUS_SET_SIGNAL(OPUS_SIGNAL_VOICE));
@@ -484,9 +480,7 @@ void voicechat_init()
     send_frame_count = 0;
     send_sequence = 0;
 
-    dc_filter_x = 0.0f;
-    dc_filter_y = 0.0f;
-    noise_floor = 180.0f;
+    capture_frame_count = 0;
     voice_network_state = -1;
 
     clear_local_buffer();
@@ -496,7 +490,7 @@ void voicechat_init()
     SDL_PauseAudioDevice(playback_device, 0);
 
     conoutf(
-        "VoiceChat: initialized Opus 48kHz mono 24kbps 10ms"
+        "VoiceChat: initialized RNNoise + Opus 48kHz mono 32kbps 10ms"
     );
 }
 
@@ -558,9 +552,9 @@ void voicechat_set_ptt(bool active)
         speaking = false;
         send_frame_count = 0;
 
-        dc_filter_x = 0.0f;
-        dc_filter_y = 0.0f;
-        noise_floor = 180.0f;
+        capture_frame_count = 0;
+        if(voice_denoiser)
+            rnnoise_init(voice_denoiser, NULL);
 
         clear_local_buffer();
     }
@@ -636,6 +630,9 @@ bool voicechat_set_capture_device(int index)
         return false;
     }
 
+    capture_frame_count = 0;
+    if(voice_denoiser)
+        rnnoise_init(voice_denoiser, NULL);
     clear_local_buffer();
     SDL_PauseAudioDevice(capture_device, 0);
     conoutf("VoiceChat: microphone changed to %s", selected_capture_device >= 0 ? SDL_GetAudioDeviceName(selected_capture_device, SDL_TRUE) : "System default");
