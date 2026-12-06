@@ -1470,7 +1470,7 @@ static void draw_voice_mic(int x, int y, bool active)
     glLineWidth(1.0f);
 }
 
-static void voice_box(const char *name, int x, int y, bool active)
+static void voice_box(const char *name, const char *team_label, int x, int y, bool active)
 {
     const int boxw = 245;
     const int boxh = 66;
@@ -1496,9 +1496,12 @@ static void voice_box(const char *name, int x, int y, bool active)
     glEnable(GL_TEXTURE_2D);
 
     if(active)
-        vtext(name, x + 72, y + 35, 0.40f, 255, 210, 35, 255);
+        vtext(name, x + 72, y + 31, 0.38f, 255, 210, 35, 255);
     else
-        vtext(name, x + 72, y + 35, 0.40f, 255, 255, 255, 255);
+        vtext(name, x + 72, y + 31, 0.38f, 255, 255, 255, 255);
+
+    const bool local = strcmp(team_label, "YOU") == 0;
+    vtext(team_label, x + 72, y + 51, 0.25f, local ? 255 : 170, local ? 210 : 190, local ? 80 : 210, 230);
 }
 
 void voicechat_render()
@@ -1551,7 +1554,7 @@ void voicechat_render()
 
     pushfont("default");
 
-    const int x = (VIRTW / 2) - 450;
+    const int x = min(VIRTW - 261, max(16, (VIRTW / 2) - 450 + int(VIRTW * 0.20f)));
     const int y = VIRTH - 105;
     const int spacing = 74;
 
@@ -1564,6 +1567,7 @@ void voicechat_render()
         {
             voice_box(
                 player1->name,
+                "YOU",
                 x,
                 box_y,
                 local_active
@@ -1578,6 +1582,7 @@ void voicechat_render()
 
             voice_box(
                 d->name,
+                d->team == player1->team ? "TEAMMATE" : "ENEMY",
                 x,
                 box_y,
                 true
