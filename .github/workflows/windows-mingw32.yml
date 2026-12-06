@@ -52,6 +52,14 @@ jobs:
             mingw-w64-i686-crt
             mingw-w64-i686-headers
             mingw-w64-i686-libwinpthread
+            mingw-w64-i686-SDL2
+            mingw-w64-i686-SDL2_image
+            mingw-w64-i686-openal
+            mingw-w64-i686-libvorbis
+            mingw-w64-i686-libogg
+            mingw-w64-i686-libpng
+            mingw-w64-i686-libjpeg-turbo
+            mingw-w64-i686-zlib
             ccache
             git
             make
@@ -98,13 +106,13 @@ jobs:
           test -f source/enet/include/enet/enet.h
           test -f source/lib/enet.lib
 
-      - name: Restore missing SDL thread header
+      - name: Verify complete SDL2 development package
         run: |
           set -euxo pipefail
-          if [ ! -f source/include/SDL_thread.h ]; then
-            wget -q https://raw.githubusercontent.com/libsdl-org/SDL/release-2.0.12/include/SDL_thread.h -O source/include/SDL_thread.h
-          fi
-          test -s source/include/SDL_thread.h
+          test -s /mingw32/include/SDL2/SDL_video.h
+          test -s /mingw32/include/SDL2/SDL_thread.h
+          test -s /mingw32/bin/SDL2.dll
+          test -s /mingw32/bin/SDL2_image.dll
 
       - name: Verify 32-bit toolchain and dependencies
         run: |
@@ -184,12 +192,42 @@ jobs:
           i686-w64-mingw32-objdump -f bin_win32/ac_client.exe | grep -q 'architecture: i386'
           i686-w64-mingw32-objdump -f bin_win32/ac_server.exe | grep -q 'architecture: i386'
 
-      - name: Upload EXE files only
+      - name: Assemble Windows runtime package
+        run: |
+          set -euxo pipefail
+          mkdir -p bin_win32
+          runtime_dlls=(
+            SDL2.dll
+            SDL2_image.dll
+            OpenAL32.dll
+            libgcc_s_dw2-1.dll
+            libstdc++-6.dll
+            libwinpthread-1.dll
+            libvorbis-0.dll
+            libvorbisfile-3.dll
+            libogg-0.dll
+            libpng16-16.dll
+            libjpeg-8.dll
+            zlib1.dll
+          )
+          for dll in "${runtime_dlls[@]}"; do
+            if [ -s "/mingw32/bin/$dll" ]; then
+              cp -f "/mingw32/bin/$dll" bin_win32/
+            else
+              echo "Missing runtime dependency: $dll"
+              find /mingw32/bin -maxdepth 1 -iname "${dll%%-*}*.dll" -print
+              exit 1
+            fi
+          done
+          ls -lh bin_win32
+
+      - name: Upload Windows runtime package
         uses: actions/upload-artifact@v4
         with:
-          name: iRx-Windows-32bit-EXE
+          name: iRx-Windows-32bit
           path: |
             bin_win32/ac_client.exe
             bin_win32/ac_server.exe
+            bin_win32/*.dll
           if-no-files-found: error
-          compression-level: 0
+          compression-level: 6
