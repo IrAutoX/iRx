@@ -569,11 +569,13 @@ case ENET_EVENT_TYPE_RECEIVE:
 
         if(magic == VOICE_PACKET_MAGIC)
         {
-            int sender = int(data[4]) | (int(data[5]) << 8);
+            int sender = int(data[4]);
+            int voice_mode = int(data[5]);
             int len = int(data[6]) | (int(data[7]) << 8);
 
             if(sender >= 0 &&
                sender < 256 &&
+               voice_mode <= 1 &&
                sender != getclientnum() &&
                len > 0 &&
                len <= VOICE_MAX_FRAME &&
