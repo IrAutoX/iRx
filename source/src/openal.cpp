@@ -2,6 +2,9 @@
 
 #include "cube.h"
 
+#define DR_MP3_IMPLEMENTATION
+#include "dr_mp3.h"
+
 #define DEBUGCOND (audiodebug==1)
 
 int al_referencedistance = 400; // The distance from the source emitting the sound to the listener
@@ -264,7 +267,7 @@ bool sbuffer::load(bool trydl)
     alGenBuffers(1, &id);
     if(!ALERR)
     {
-        const char *exts[] = { "", ".wav", ".ogg" };
+        const char *exts[] = { "", ".wav", ".ogg", ".mp3" };
         string filepath;
         loopi(sizeof(exts)/sizeof(exts[0]))
         {
@@ -273,7 +276,75 @@ bool sbuffer::load(bool trydl)
             if(!f) continue;
 
             size_t len = strlen(filepath);
-            if(len >= 4 && !strcasecmp(filepath + len - 4, ".ogg"))
+            if(len >= 4 && !strcasecmp(filepath + len - 4, ".mp3"))
+            {
+                SDL_RWops *rw = f->rwops();
+                Sint64 fileSize = SDL_RWsize(rw);
+                if(fileSize <= 0 || (uint64_t)fileSize > SIZE_MAX)
+                {
+                    delete f;
+                    continue;
+                }
+
+                unsigned char *mp3data = (unsigned char *)malloc((size_t)fileSize);
+                if(!mp3data)
+                {
+                    delete f;
+                    unload();
+                    return false;
+                }
+
+                size_t bytesRead = SDL_RWread(rw, mp3data, 1, (size_t)fileSize);
+                delete f;
+                if(bytesRead != (size_t)fileSize)
+                {
+                    free(mp3data);
+                    continue;
+                }
+
+                drmp3 decoder;
+                if(!drmp3_init_memory(&decoder, mp3data, bytesRead, NULL))
+                {
+                    free(mp3data);
+                    continue;
+                }
+
+                drmp3_uint64 frameCount = drmp3_get_pcm_frame_count(&decoder);
+                drmp3_uint64 sampleCount = frameCount * decoder.channels;
+                if(!frameCount || !sampleCount || sampleCount > SIZE_MAX / sizeof(drmp3_int16))
+                {
+                    drmp3_uninit(&decoder);
+                    free(mp3data);
+                    continue;
+                }
+
+                drmp3_int16 *pcm = (drmp3_int16 *)malloc((size_t)sampleCount * sizeof(drmp3_int16));
+                if(!pcm)
+                {
+                    drmp3_uninit(&decoder);
+                    free(mp3data);
+                    unload();
+                    return false;
+                }
+
+                drmp3_uint64 framesRead = drmp3_read_pcm_frames_s16(&decoder, frameCount, pcm);
+                if(framesRead)
+                {
+                    ALenum format = decoder.channels == 2 ? AL_FORMAT_STEREO16 : AL_FORMAT_MONO16;
+                    alBufferData(id, format, pcm, (ALsizei)(framesRead * decoder.channels * sizeof(drmp3_int16)), decoder.sampleRate);
+                }
+
+                free(pcm);
+                drmp3_uninit(&decoder);
+                free(mp3data);
+
+                if(!framesRead || ALERR)
+                {
+                    unload();
+                    return false;
+                }
+            }
+            else if(len >= 4 && !strcasecmp(filepath + len - 4, ".ogg"))
             {
                 OggVorbis_File oggfile;
                 if(!ov_open_callbacks(f, &oggfile, NULL, 0, oggcallbacks))
