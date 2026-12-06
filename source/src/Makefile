@@ -57,7 +57,7 @@ MV=mv
 ifneq (,$(findstring MINGW,$(PLATFORM)))
 WINDRES= windres
 CLIENT_INCLUDES= $(INCLUDES) -I../include
-CLIENT_LIBS= -mwindows -L../lib -L../enet/.libs -L/mingw32/lib -lSDL2 -lSDL2_image -lz -lopengl32 -lenet -Wl,-Bstatic -lopus -Wl,-Bdynamic -lm -lOpenAL32 -lvorbisfile -lws2_32 -lwinmm -lwinhttp
+CLIENT_LIBS= -mwindows -L../lib -L/mingw32/lib -lSDL2 -lSDL2_image -lz -lopengl32 -lenet -Wl,-Bstatic -lopus -Wl,-Bdynamic -lm -lOpenAL32 -lvorbisfile -lws2_32 -lwinmm -lwinhttp
 else
 USRLIB=$(shell if [ -e /usr/lib64 ]; then echo "/usr/lib64"; else echo "/usr/lib"; fi)
 CLIENT_INCLUDES= $(INCLUDES) -I/usr/include `sdl2-config --cflags` -idirafter ../include
@@ -136,7 +136,7 @@ CLIENT_PCH= cube.h.gch
 
 ifneq (,$(findstring MINGW,$(PLATFORM)))
 SERVER_INCLUDES= -DSTANDALONE $(INCLUDES) -I../include
-SERVER_LIBS= -L../lib -L../enet/.libs -L/mingw32/lib -lzdll -lenet -lSDL2 -lz -lws2_32 -lwinmm
+SERVER_LIBS= -L../lib -L/mingw32/lib -lzdll -lenet -lSDL2 -lz -lws2_32 -lwinmm
 else
 SERVER_INCLUDES= -DSTANDALONE $(INCLUDES)
 SERVER_LIBS= -L../enet/.libs -lenet -lz -lpthread
@@ -200,11 +200,11 @@ $(SERVER_OBJS): CXXFLAGS += $(SERVER_INCLUDES)
 $(filter-out $(SERVER_OBJS),$(MASTER_OBJS)): CXXFLAGS += $(SERVER_INCLUDES)
 
 ifneq (,$(findstring MINGW,$(PLATFORM)))
-client: libenet $(CLIENT_OBJS)
+client: $(CLIENT_OBJS)
 	$(WINDRES) -I ../vcpp -i ../vcpp/assaultcube.rc -J rc -o ../vcpp/assaultcube.res -O coff
 	$(CXX) $(CXXFLAGS) -Wl,-Map=ac_client.map -o ../../bin_win32/ac_client.exe ../vcpp/assaultcube.res $(CLIENT_OBJS) $(CLIENT_LIBS)
 
-server: libenet $(SERVER_OBJS)
+server: $(SERVER_OBJS)
 	$(CXX) $(CXXFLAGS) -o ../../bin_win32/ac_server.exe $(SERVER_OBJS) $(SERVER_LIBS)
 
 master: $(MASTER_OBJS)
