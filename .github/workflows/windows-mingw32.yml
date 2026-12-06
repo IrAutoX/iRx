@@ -38,14 +38,18 @@ jobs:
           msystem: MINGW32
           update: true
           install: >-
-            mingw-w64-i686-toolchain
-            mingw-w64-i686-make
+            mingw-w64-i686-gcc
+            mingw-w64-i686-binutils
+            mingw-w64-i686-crt
+            mingw-w64-i686-headers
+            mingw-w64-i686-libwinpthread
             mingw-w64-i686-SDL2
             mingw-w64-i686-SDL2_image
             mingw-w64-i686-enet
             mingw-w64-i686-openal
             mingw-w64-i686-libvorbis
             mingw-w64-i686-zlib
+            mingw-w64-i686-opus
             git
             make
 
@@ -55,7 +59,7 @@ jobs:
           test "$(uname -m)" = "i686"
           command -v i686-w64-mingw32-g++
           i686-w64-mingw32-g++ -dumpmachine
-          pacman -Q mingw-w64-i686-opus mingw-w64-i686-gcc
+          pacman -Q mingw-w64-i686-opus mingw-w64-i686-SDL2 mingw-w64-i686-enet
 
       - name: Prepare missing Windows resource script
         run: |
