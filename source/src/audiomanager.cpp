@@ -315,7 +315,7 @@ void audiomanager::updateplayerfootsteps(playerent *p)
     const int footstepradius = 20;
 
     static int customfootsteps = -2;
-    if(customfootsteps == -2) customfootsteps = addsound("packages/audio/player/footsteps.ogg", 100, 0, false, gamesounds, true, footstepradius);
+    if(customfootsteps == -2) customfootsteps = addsound("player/footsteps.ogg", 100, 0, false, gamesounds, true, footstepradius);
 
     physentreference ref(p);
     location *step = customfootsteps >= 0 ? locations.find(customfootsteps, &ref, gamesounds) : NULL;
