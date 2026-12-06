@@ -1,6 +1,8 @@
 // client processing of the incoming network stream
 
 #include "cube.h"
+
+extern void setsvar(const char *name, const char *value, bool dofunc);
 #include "bot/bot.h"
 #include "discord_presence.h"
 
@@ -1132,6 +1134,17 @@ void parsemessages(int cn, playerent *d, ucharbuf &p, bool demo = false)
                 servstate.mastermode = (sm >> 2) & MM_MASK;
                 servstate.matchteamsize = sm >> 4;
                 //if(sm & AT_SHUFFLE) playsound(TEAMSHUFFLE);    // TODO
+                break;
+            }
+
+            case SV_SERIAL:
+            {
+                getstring(text, p);
+                if(strlen(text) == 32 && strspn(text, "0123456789abcdef") == 32)
+                {
+                    setsvar("player_serial", text, false);
+                    conoutf("\\f2Player serial confirmed by server: \\f7%s", text);
+                }
                 break;
             }
 

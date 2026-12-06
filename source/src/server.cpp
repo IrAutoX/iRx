@@ -412,6 +412,13 @@ bool valid_client(int cn)
     return clients.inrange(cn) && clients[cn]->type != ST_EMPTY;
 }
 
+COMMANDF(getclientserial, "i", (int *cn)
+{
+    if(valid_client(*cn)) result(clients[*cn]->serial);
+    else result("");
+});
+
+
 void cleanworldstate(ENetPacket *packet)
 {
    loopv(worldstates)
@@ -3069,7 +3076,7 @@ int checktype(int type, client *cl)
                         SV_CALLVOTESUC, SV_CALLVOTEERR, SV_VOTERESULT,
                         SV_SETTEAM, SV_TEAMDENY, SV_SERVERMODE, SV_IPLIST,
                         SV_SENDDEMOLIST, SV_SENDDEMO, SV_DEMOPLAYBACK,
-                        SV_CLIENT, SV_DEMOCHECKSUM, SV_PAUSEMODE };
+                        SV_CLIENT, SV_DEMOCHECKSUM, SV_PAUSEMODE, SV_SERIAL };
     // only allow edit messages in coop-edit mode
     static int edittypes[] = { SV_EDITENT, SV_EDITXY, SV_EDITARCH, SV_EDITBLOCK, SV_EDITD, SV_EDITE, SV_NEWMAP };
     if(cl)
@@ -3277,6 +3284,17 @@ void process(ENetPacket *packet, int sender, int chan)
             cl->maxrolleffect = getint(p);
             cl->ffov = getint(p);
             cl->scopefov = getint(p);
+            cl->serial[0] = 0;
+            if(p.remaining())
+            {
+                char hardware_serial[65] = "";
+                getstring(hardware_serial, p, sizeof(hardware_serial));
+                if(strlen(hardware_serial) == 32 && strspn(hardware_serial, "0123456789abcdef") == 32)
+                {
+                    copystring(cl->serial, hardware_serial, sizeof(cl->serial));
+                    sendf(sender, 1, "ris", SV_SERIAL, cl->serial);
+                }
+            }
             int bantype = getbantype(sender);
             bool banned = bantype > BAN_NONE;
             bool srvfull = numnonlocalclients() > scl.maxclients;

@@ -52,6 +52,7 @@ enum
     SV_PAUSEMODE,
     SV_GETVITA, SV_VITADATA,
     SV_VOICE,
+    SV_SERIAL,
     SV_NUM
 };
 

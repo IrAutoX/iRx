@@ -239,6 +239,7 @@ struct client                   // server side version of "dynent" type
     vita_s *vita;
     string servinforesponse;
     string name;
+    char serial[33];
     int team;
     int maxroll, maxrolleffect, ffov, scopefov;
     char lang[3];
@@ -313,6 +314,7 @@ struct client                   // server side version of "dynent" type
     void reset()
     {
         name[0] = pwd[0] = demoflags = 0;
+        serial[0] = 0;
         ip = ip_censored = 0;
         pubkeyhex[0] = '\0';
         vita = NULL;
@@ -340,6 +342,7 @@ struct client                   // server side version of "dynent" type
     void zap()
     {
         type = ST_EMPTY;
+        serial[0] = 0;
         role = CR_DEFAULT;
         isauthed = haswelcome = false;
     }
@@ -442,7 +445,7 @@ const char *messagenames[SV_NUM] =
     "SV_CLIENT",
     "SV_EXTENSION",
     "SV_MAPIDENT", "SV_DEMOCHECKSUM", "SV_DEMOSIGNATURE",
-    "SV_PAUSEMODE"
+    "SV_PAUSEMODE", "SV_GETVITA", "SV_VITADATA", "SV_VOICE", "SV_SERIAL"
 };
 
 const char *entnames[] =

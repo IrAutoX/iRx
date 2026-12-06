@@ -4,6 +4,32 @@
 #include "bot/bot.h"
 #include "voicechat.h"
 
+extern const char *getplayerserial();
+extern void setsvar(const char *name, const char *value, bool dofunc);
+
+SVAR(player_serial, "");
+
+COMMANDF(serial, "", ()
+{
+    const char *id = getplayerserial();
+    if(!id || !id[0])
+    {
+        conoutf("\\f3Hardware serial unavailable: SMBIOS motherboard/system UUID could not be read.");
+        return;
+    }
+    setsvar("player_serial", id, false);
+    conoutf("\\f2Your permanent player serial: \\f7%s", id);
+});
+
+COMMANDF(serialmenu, "", ()
+{
+    const char *id = getplayerserial();
+    if(!id || !id[0]) id = "Unavailable";
+    setsvar("player_serial", id, false);
+    defformatstring(menu)(R"(newmenu "Player Identity" 0 0; menuheader "PLAYER IDENTITY" "Hardware-bound player serial"; menuitem "Serial: %s" "" "Your persistent player identity" ""; menuitem "Copy serial" [setclipboardtext %s] "Copy your serial to clipboard" ""; showmenu "Player Identity")", id, id);
+    execute(menu);
+});
+
 #define VOICE_PACKET_MAGIC 0x49525643
 #define VOICE_MAX_FRAME 4096
 VAR(connected, 1, 0, 0);
@@ -517,6 +543,7 @@ void sendintro()
     putint(p, player1->maxrolleffect);
     putint(p, player1->ffov);
     putint(p, player1->scopefov);
+    sendstring(getplayerserial(), p);
     sendpackettoserv(1, p.finalize());
 }
 

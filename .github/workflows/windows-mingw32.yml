@@ -45,6 +45,7 @@ jobs:
             mingw-w64-i686-libwinpthread
             git
             make
+            wget
 
       - name: Verify 32-bit toolchain and dependencies
         run: |
@@ -52,9 +53,22 @@ jobs:
           test "$(uname -m)" = "i686"
           command -v i686-w64-mingw32-g++
           i686-w64-mingw32-g++ -dumpmachine
-          pacman -U --noconfirm https://mirror.msys2.org/mingw/mingw32/mingw-w64-i686-opus-1.6.1-2-any.pkg.tar.zst
-          pacman -Q mingw-w64-i686-opus
+          test -f source/lib/libSDL2.a
+          test -f source/lib/libSDL2_image.a
+          test -f source/lib/libOpenAL32.a
+          test -f source/lib/libvorbisfile.a
+
+      - name: Build static 32-bit Opus
+        run: |
+          set -euxo pipefail
+          wget -q https://downloads.xiph.org/releases/opus/opus-1.5.2.tar.gz -O /tmp/opus.tar.gz
+          tar -xzf /tmp/opus.tar.gz -C /tmp
+          cd /tmp/opus-1.5.2
+          ./configure --host=i686-w64-mingw32 --prefix=/mingw32 --disable-shared --enable-static --disable-extra-programs --disable-doc
+          make -j"$(nproc)"
+          make install
           test -f /mingw32/lib/libopus.a
+          test -f /mingw32/include/opus/opus.h
 
       - name: Prepare missing Windows resource script
         run: |
