@@ -262,18 +262,20 @@ void killfeed_render()
         Texture *killtex=e.special ? headshottex_hs : headshottex;
         if(killtex)
         {
+            const int killimg = e.special ? 32 : img;
+            const int killoffset = 6 + (img-killimg)/2;
             glColor4f(1,1,1,alpha);
             glBindTexture(GL_TEXTURE_2D,killtex->id);
 
             glBegin(GL_QUADS);
             glTexCoord2f(0,0);
-            glVertex2f(bx+6,by+6);
+            glVertex2f(bx+killoffset,by+killoffset);
             glTexCoord2f(1,0);
-            glVertex2f(bx+6+img,by+6);
+            glVertex2f(bx+killoffset+killimg,by+killoffset);
             glTexCoord2f(1,1);
-            glVertex2f(bx+6+img,by+6+img);
+            glVertex2f(bx+killoffset+killimg,by+killoffset+killimg);
             glTexCoord2f(0,1);
-            glVertex2f(bx+6,by+6+img);
+            glVertex2f(bx+killoffset,by+killoffset+killimg);
             glEnd();
         }
 
