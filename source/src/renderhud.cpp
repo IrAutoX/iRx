@@ -1470,7 +1470,7 @@ static void draw_voice_mic(int x, int y, bool active)
     glLineWidth(1.0f);
 }
 
-static void voice_box(const char *name, const char *team_label, int x, int y, bool active)
+static void voice_box(const char *name, const char *team_label, int team, int x, int y, bool active)
 {
     const int boxw = 245;
     const int boxh = 66;
@@ -1495,10 +1495,26 @@ static void voice_box(const char *name, const char *team_label, int x, int y, bo
     draw_voice_mic(x, y, active);
     glEnable(GL_TEXTURE_2D);
 
-    if(active)
-        vtext(name, x + 72, y + 31, 0.38f, 255, 210, 35, 255);
-    else
-        vtext(name, x + 72, y + 31, 0.38f, 255, 255, 255, 255);
+    int name_r = 235, name_g = 240, name_b = 250;
+    if(team == TEAM_RVSF)
+    {
+        name_r = 65;
+        name_g = 155;
+        name_b = 255;
+    }
+    else if(team == TEAM_CLA)
+    {
+        name_r = 255;
+        name_g = 75;
+        name_b = 75;
+    }
+    if(!active)
+    {
+        name_r = name_r * 3 / 4;
+        name_g = name_g * 3 / 4;
+        name_b = name_b * 3 / 4;
+    }
+    vtext(name, x + 72, y + 31, 0.38f, name_r, name_g, name_b, 255);
 
     const bool local = strcmp(team_label, "YOU") == 0;
     vtext(team_label, x + 72, y + 51, 0.25f, local ? 255 : 170, local ? 210 : 190, local ? 80 : 210, 230);
@@ -1554,7 +1570,7 @@ void voicechat_render()
 
     pushfont("default");
 
-    const int x = min(VIRTW - 261, max(16, (VIRTW / 2) - 450 + int(VIRTW * 0.20f)));
+    const int x = min(VIRTW - 261, max(16, (VIRTW / 2) - 450 + int(VIRTW * 0.25f)));
     const int y = VIRTH - 105;
     const int spacing = 74;
 
@@ -1568,6 +1584,7 @@ void voicechat_render()
             voice_box(
                 player1->name,
                 "YOU",
+                player1->team,
                 x,
                 box_y,
                 local_active
@@ -1583,6 +1600,7 @@ void voicechat_render()
             voice_box(
                 d->name,
                 d->team == player1->team ? "TEAMMATE" : "ENEMY",
+                d->team,
                 x,
                 box_y,
                 true
