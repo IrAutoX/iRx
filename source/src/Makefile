@@ -57,7 +57,7 @@ MV=mv
 ifneq (,$(findstring MINGW,$(PLATFORM)))
 WINDRES= windres
 CLIENT_INCLUDES= $(INCLUDES)
-CLIENT_LIBS= -mwindows -L../lib -L/mingw32/lib -Wl,-Bstatic -lSDL2 -lSDL2_image -llibpng16-16 -llibjpeg-9 -lz -lenet -lopus -lOpenAL32 -lvorbisfile -lvorbis -logg -lrnnoise -lm -Wl,-Bdynamic -lopengl32 -lws2_32 -lwinmm -lwinhttp -luser32 -lgdi32 -limm32 -lversion -lole32 -loleaut32 -lsetupapi -luuid -lcfgmgr32 -ldinput8 -ldxguid -lshell32 -ladvapi32
+CLIENT_LIBS= -mwindows -L../lib -L/mingw32/lib -Wl,-Bstatic -lSDL2 -lSDL2_image -llibpng16-16 -llibjpeg-9 -lz -lenet -lopus -lOpenAL32 -lvorbisfile -lvorbis -logg -lspeexdsp -lrnnoise -lm -Wl,-Bdynamic -lopengl32 -lws2_32 -lwinmm -lwinhttp -luser32 -lgdi32 -limm32 -lversion -lole32 -loleaut32 -lsetupapi -luuid -lcfgmgr32 -ldinput8 -ldxguid -lshell32 -ladvapi32
 else
 USRLIB=$(shell if [ -e /usr/lib64 ]; then echo "/usr/lib64"; else echo "/usr/lib"; fi)
 CLIENT_INCLUDES= $(INCLUDES) -I/usr/include `sdl2-config --cflags` -idirafter ../include

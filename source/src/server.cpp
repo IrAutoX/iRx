@@ -612,9 +612,31 @@ void changematchteamsize(int newteamsize)
 #define VOICE_PACKET_MAGIC 0x49525643
 #define VOICE_MAX_FRAME 4096
 
+static bool voiceclientmuted(int cn)
+{
+    if(!valid_client(cn)) return true;
+    if(clients[cn]->voice_muted) return true;
+    const char *list = voice_muted_clients;
+    while(list && *list)
+    {
+        while(*list == ' ' || *list == ',' || *list == ';') ++list;
+        if(!*list) break;
+        char *end = NULL;
+        long value = strtol(list, &end, 10);
+        if(end == list)
+        {
+            while(*list && *list != ',' && *list != ';') ++list;
+            continue;
+        }
+        if(value == cn) return true;
+        list = end;
+    }
+    return false;
+}
+
 static void sendvoicepacket(int sender, int mode, bool test, const uchar *data, int len)
 {
-    if(!valid_client(sender) || len <= 0 || len > VOICE_MAX_FRAME)
+    if(!voice_enabled || !valid_client(sender) || voiceclientmuted(sender) || len <= 0 || len > VOICE_MAX_FRAME)
         return;
 
     uchar packetdata[8 + VOICE_MAX_FRAME];
@@ -3189,6 +3211,8 @@ void polldeferredprocessing()
 // could be extended to move more gameplay to server (at expense of lag)
 
 SERVPARLIST(auth_verify_ip, 0, 0, 0, endis, "sVerify server IP reported by the client during auth");
+SERVPARLIST(voice_enabled, 0, 1, 1, endis, "sEnable or disable voice chat on this server");
+SERVSTR(voice_muted_clients, "", 0, 255, FTXT__FORMATSTRING, "sComma-separated client numbers blocked from voice chat");
 
 void process(ENetPacket *packet, int sender, int chan)
 {

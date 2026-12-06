@@ -249,6 +249,7 @@ struct client                   // server side version of "dynent" type
     int role;
     int connectmillis, ldt, spj;
     int mute, spam, lastvc; // server side voice comm spam control
+    bool voice_muted;
     int acversion, acbuildtype;
     bool isauthed; // for passworded servers
     bool needsauth;
@@ -314,6 +315,7 @@ struct client                   // server side version of "dynent" type
     void reset()
     {
         name[0] = pwd[0] = demoflags = 0;
+        voice_muted = false;
         serial[0] = 0;
         ip = ip_censored = 0;
         pubkeyhex[0] = '\0';
