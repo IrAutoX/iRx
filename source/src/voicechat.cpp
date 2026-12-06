@@ -63,6 +63,9 @@ static bool speaking = false;
 
 static uint16_t send_sequence = 0;
 
+VARP(voice_team_only, 0, 0, 1);
+SVAR(voice_ptt_bind, "Z");
+
 static float dc_filter_x = 0.0f;
 static float dc_filter_y = 0.0f;
 
@@ -415,6 +418,7 @@ void voicechat_init()
         SDL_CloseAudioDevice(capture_device);
         capture_device = 0;
 
+        destroy_opus();
         SDL_DestroyMutex(audio_mutex);
         audio_mutex = NULL;
 
@@ -436,6 +440,7 @@ void voicechat_init()
         capture_device = 0;
         playback_device = 0;
 
+        destroy_opus();
         SDL_DestroyMutex(audio_mutex);
         audio_mutex = NULL;
 
@@ -654,7 +659,7 @@ static void send_voice_frame()
         packetdata[2] = (VOICE_PACKET_MAGIC >> 8) & 0xFF;
         packetdata[3] = VOICE_PACKET_MAGIC & 0xFF;
         packetdata[4] = sender & 0xFF;
-        packetdata[5] = (sender >> 8) & 0xFF;
+        packetdata[5] = voice_team_only ? 1 : 0;
         packetdata[6] = encoded_len & 0xFF;
         packetdata[7] = (encoded_len >> 8) & 0xFF;
         ENetPacket *packet = enet_packet_create(packetdata, VOICE_PACKET_HEADER + encoded_len, 0);
@@ -676,9 +681,9 @@ void voicechat_update()
     const Uint8 *keyboard = SDL_GetKeyboardState(NULL);
 
     bool active = false;
-
-    if(keyboard)
-        active = keyboard[SDL_SCANCODE_Z] != 0;
+    SDL_Scancode ptt_scancode = SDL_GetScancodeFromName(voice_ptt_bind);
+    if(keyboard && ptt_scancode != SDL_SCANCODE_UNKNOWN)
+        active = keyboard[ptt_scancode] != 0;
 
     voicechat_set_ptt(active);
 
