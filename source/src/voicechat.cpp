@@ -64,7 +64,7 @@ static bool speaking = false;
 static uint16_t send_sequence = 0;
 
 VARP(voice_team_only, 0, 0, 1);
-SVAR(voice_ptt_bind, "Z");
+SVARP(voice_ptt_bind, "Z");
 
 static float dc_filter_x = 0.0f;
 static float dc_filter_y = 0.0f;

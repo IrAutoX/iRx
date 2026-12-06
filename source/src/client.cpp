@@ -6,6 +6,8 @@
 
 extern const char *getplayerserial();
 extern void setsvar(const char *name, const char *value, bool dofunc);
+extern int voice_team_only;
+extern char *voice_ptt_bind;
 
 SVAR(player_serial, "");
 
@@ -29,6 +31,14 @@ COMMANDF(serialmenu, "", ()
     defformatstring(menu)(R"(newmenu "Player Identity" 0 0; menuheader "PLAYER IDENTITY" "Hardware-bound player serial"; menuitem "Serial: %s" "" "Your persistent player identity" ""; menuitem "Copy serial" [setclipboardtext %s] "Copy your serial to clipboard" ""; showmenu "Player Identity")", id, id);
     execute(menu);
 });
+COMMANDF(voicechatmenu, "", ()
+{
+    const char *mode = voice_team_only ? "Team-only" : "Global";
+    const char *bind = voice_ptt_bind && voice_ptt_bind[0] ? voice_ptt_bind : "Unbound";
+    defformatstring(menu)(R"(newmenu "Voice Chat" 0 0; menuheader "VOICE CHAT" "Voice channel and push-to-talk"; menuitem "Mode: %s" "" "Current voice routing mode" ""; menuitem "Use Global" [voice_team_only 0; voicechatmenu] "Send voice to all players" ""; menuitem "Use Team-only" [voice_team_only 1; voicechatmenu] "Send voice only to teammates" ""; menuitem "PTT key: %s" "" "Hold this key while speaking" ""; menuitem "Bind PTT: Z" [voice_ptt_bind "Z"; voicechatmenu] "Use Z as push-to-talk" ""; menuitem "Bind PTT: V" [voice_ptt_bind "V"; voicechatmenu] "Use V as push-to-talk" ""; menuitem "Bind PTT: X" [voice_ptt_bind "X"; voicechatmenu] "Use X as push-to-talk" ""; menuitem "Bind PTT: CAPSLOCK" [voice_ptt_bind "CAPSLOCK"; voicechatmenu] "Use Caps Lock as push-to-talk" ""; showmenu "Voice Chat")", mode, bind);
+    execute(menu);
+});
+
 
 #define VOICE_PACKET_MAGIC 0x49525643
 #define VOICE_MAX_FRAME 4096

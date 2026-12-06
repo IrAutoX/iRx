@@ -1423,8 +1423,6 @@ void show_out_of_renderloop_progress(float bar1, const char *text1, float bar2, 
 #include "cube.h"
 #include "voicechat.h"
 
-static Texture *voicechattex = NULL;
-
 static void vtext(const char *s, int x, int y, float scale, int r, int g, int b, int a)
 {
     glPushMatrix();
@@ -1434,16 +1432,51 @@ static void vtext(const char *s, int x, int y, float scale, int r, int g, int b,
     glPopMatrix();
 }
 
+static void draw_voice_mic(int x, int y, bool active)
+{
+    const float cx = x + 34, top = y + 12;
+    if(active) glColor4f(1.0f, 0.78f, 0.16f, 1.0f);
+    else glColor4f(0.88f, 0.92f, 1.0f, 0.92f);
+
+    glLineWidth(2.4f);
+    glBegin(GL_LINE_LOOP);
+    glVertex2f(cx - 5, top + 5);
+    glVertex2f(cx - 5, top + 19);
+    glVertex2f(cx - 3, top + 24);
+    glVertex2f(cx, top + 26);
+    glVertex2f(cx + 3, top + 24);
+    glVertex2f(cx + 5, top + 19);
+    glVertex2f(cx + 5, top + 5);
+    glVertex2f(cx + 3, top + 1);
+    glVertex2f(cx - 3, top + 1);
+    glEnd();
+
+    glBegin(GL_LINE_STRIP);
+    glVertex2f(cx - 12, top + 15);
+    glVertex2f(cx - 12, top + 21);
+    glVertex2f(cx - 8, top + 28);
+    glVertex2f(cx, top + 31);
+    glVertex2f(cx + 8, top + 28);
+    glVertex2f(cx + 12, top + 21);
+    glVertex2f(cx + 12, top + 15);
+    glEnd();
+
+    glBegin(GL_LINES);
+    glVertex2f(cx, top + 31);
+    glVertex2f(cx, top + 38);
+    glVertex2f(cx - 8, top + 38);
+    glVertex2f(cx + 8, top + 38);
+    glEnd();
+    glLineWidth(1.0f);
+}
+
 static void voice_box(const char *name, int x, int y, bool active)
 {
     const int boxw = 245;
     const int boxh = 66;
-    const int icon = 52;
 
     glDisable(GL_TEXTURE_2D);
-
     glColor4f(0.008f, 0.01f, 0.016f, 0.92f);
-
     glBegin(GL_QUADS);
     glVertex2f(x, y);
     glVertex2f(x + boxw, y);
@@ -1452,7 +1485,6 @@ static void voice_box(const char *name, int x, int y, bool active)
     glEnd();
 
     glColor4f(1.0f, 1.0f, 1.0f, 0.22f);
-
     glBegin(GL_LINE_LOOP);
     glVertex2f(x, y);
     glVertex2f(x + boxw, y);
@@ -1460,26 +1492,8 @@ static void voice_box(const char *name, int x, int y, bool active)
     glVertex2f(x, y + boxh);
     glEnd();
 
+    draw_voice_mic(x, y, active);
     glEnable(GL_TEXTURE_2D);
-
-    glColor4f(1, 1, 1, 1);
-    glBindTexture(GL_TEXTURE_2D, voicechattex->id);
-
-    glBegin(GL_QUADS);
-
-    glTexCoord2f(0, 0);
-    glVertex2f(x + 8, y + 7);
-
-    glTexCoord2f(1, 0);
-    glVertex2f(x + 8 + icon, y + 7);
-
-    glTexCoord2f(1, 1);
-    glVertex2f(x + 8 + icon, y + 7 + icon);
-
-    glTexCoord2f(0, 1);
-    glVertex2f(x + 8, y + 7 + icon);
-
-    glEnd();
 
     if(active)
         vtext(name, x + 72, y + 35, 0.40f, 255, 210, 35, 255);
@@ -1492,31 +1506,35 @@ void voicechat_render()
     if(menuvisible())
         return;
 
-    if(!voicechattex)
-        voicechattex = textureload("packages/misc/voice.png", 3);
-
-    if(!voicechattex || !player1)
+    if(!player1)
         return;
 
     const int local_active = voicechat_is_ptt() && voicechat_is_speaking();
 
-    int speakers[256];
-    int speaker_count = 0;
+    const int max_visible_speakers = 6;
+    int speakers[max_visible_speakers];
+    int speaker_count = 0, total_speakers = 0;
 
     if(voicechat_is_ptt())
+    {
+        ++total_speakers;
         speakers[speaker_count++] = player1->clientnum;
+    }
 
     loopi(256)
     {
-        if(i == player1->clientnum)
+        if(i == player1->clientnum || !voicechat_is_remote_speaking(i))
             continue;
 
-        if(voicechat_is_remote_speaking(i))
+        ++total_speakers;
+        if(speaker_count < max_visible_speakers)
             speakers[speaker_count++] = i;
     }
 
     if(speaker_count <= 0)
         return;
+
+    const int hidden_speakers = total_speakers - speaker_count;
 
     glMatrixMode(GL_PROJECTION);
     glPushMatrix();
@@ -1565,6 +1583,12 @@ void voicechat_render()
                 true
             );
         }
+    }
+
+    if(hidden_speakers > 0)
+    {
+        defformatstring(more)("+%d more speaking", hidden_speakers);
+        vtext(more, x + 72, y - (speaker_count * spacing) + 35, 0.34f, 210, 218, 230, 230);
     }
 
     popfont();
