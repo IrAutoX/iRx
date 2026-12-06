@@ -98,27 +98,9 @@ jobs:
           test -f source/enet/include/enet/enet.h
           test -f source/lib/enet.lib
 
-      - name: Restore Vorbis headers cache
-        uses: actions/cache@v4
-        with:
-          path: .github-cache/vorbis
-          key: iRx-vorbis-headers-1.3.7-${{ runner.os }}
-          save-always: true
-
-      - name: Prepare bundled include tree
+      - name: Verify bundled include tree
         run: |
           set -euxo pipefail
-          mkdir -p .github-cache source/include/vorbis
-          if [ ! -s .github-cache/vorbis/include/vorbis/vorbisfile.h ]; then
-            rm -rf .github-cache/vorbis
-            git clone --depth 1 --branch v1.3.7 https://github.com/xiph/vorbis.git .github-cache/vorbis
-          fi
-          for header in .github-cache/vorbis/include/vorbis/*.h; do
-            name="$(basename "$header")"
-            if [ ! -s "source/include/vorbis/$name" ]; then
-              cp "$header" "source/include/vorbis/$name"
-            fi
-          done
           test -s source/include/SDL.h
           test -s source/include/SDL_image.h
           test -s source/include/SDL_syswm.h
@@ -128,6 +110,7 @@ jobs:
           test -s source/include/vorbis/vorbisfile.h
           test -s source/include/vorbis/codec.h
           test -s source/include/jpeglib.h
+          test -s source/include/zlib.h
 
       - name: Verify 32-bit toolchain and dependencies
         run: |
@@ -196,7 +179,7 @@ jobs:
         run: |
           set -euxo pipefail
           cd source/src
-          make -j"$(nproc)" CXX="ccache i686-w64-mingw32-g++" client server
+          make -j16 CXX="ccache i686-w64-mingw32-g++" client server
           ccache --show-stats
 
       - name: Verify executable architecture
