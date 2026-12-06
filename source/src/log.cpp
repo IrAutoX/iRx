@@ -157,6 +157,14 @@ void mlog(int level, const char *msg, ...) // log line from main thread (never b
     if(mainlogsem.getvalue() < 1) mainlogsem.post();
 }
 
+#ifdef STANDALONE
+void conoutf(const char *s, ...)
+{
+    defformatstring(sf, s, s);
+    mlog(ACLOG_INFO, "%s", sf);
+}
+#endif
+
 void tlog(int level, const char *msg, ...) // log line from other-than-main thread (may block)
 {
     ASSERT(level >= 0 && level < ACLOG_NUM && !ismainthread());
