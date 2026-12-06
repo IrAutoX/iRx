@@ -533,7 +533,7 @@ void audiomanager::playsound(int n, const vec *v, int priority) { if(v) _playsou
 
 void audiomanager::playsoundname(char *s, const vec *loc, int vol)
 {
-    if(!nosound) return;
+    if(nosound) return;
 
     if(vol <= 0) vol = 100;
     int id = findsound(s, vol, gamesounds);

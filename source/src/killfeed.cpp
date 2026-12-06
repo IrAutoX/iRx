@@ -12,6 +12,7 @@ struct killfeedentry
 
 static vector<killfeedentry> entries;
 static Texture *headshottex=NULL;
+static Texture *headshottex_hs=NULL;
 
 void killfeed_add(const char *killer,const char *victim,int weapon,bool special)
 {
@@ -156,8 +157,8 @@ static void irx_logo()
 
 void killfeed_render()
 {
-    if(!headshottex)
-        headshottex=textureload("packages/misc/hs.png",3);
+    if(!headshottex) headshottex=textureload("packages/misc/hs.png",3);
+    if(!headshottex_hs) headshottex_hs=textureload("packages/misc/hs2.png",3);
 
     glMatrixMode(GL_PROJECTION);
     glPushMatrix();
@@ -258,10 +259,11 @@ void killfeed_render()
 
         glEnable(GL_TEXTURE_2D);
 
-        if(headshottex)
+        Texture *killtex=e.special ? headshottex_hs : headshottex;
+        if(killtex)
         {
             glColor4f(1,1,1,alpha);
-            glBindTexture(GL_TEXTURE_2D,headshottex->id);
+            glBindTexture(GL_TEXTURE_2D,killtex->id);
 
             glBegin(GL_QUADS);
             glTexCoord2f(0,0);
