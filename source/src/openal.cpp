@@ -287,6 +287,7 @@ bool sbuffer::load(bool trydl)
                 unload();
                 return false;
             }
+            int channels = info->channels, rate = info->rate;
 
             const size_t BUFSIZE = 32*1024;
             vector<char> buf;
@@ -300,13 +301,13 @@ bool sbuffer::load(bool trydl)
             } while(bytes > 0);
 
             ov_clear(&oggfile);
-            if(buf.empty())
+            if(buf.length() <= 0)
             {
                 unload();
                 return false;
             }
 
-            alBufferData(id, info->channels == 2 ? AL_FORMAT_STEREO16 : AL_FORMAT_MONO16, buf.getbuf(), buf.length(), info->rate);
+            alBufferData(id, channels == 2 ? AL_FORMAT_STEREO16 : AL_FORMAT_MONO16, buf.getbuf(), buf.length(), rate);
             if(ALERR)
             {
                 unload();
