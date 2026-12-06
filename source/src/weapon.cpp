@@ -785,6 +785,7 @@ void shorten(const vec &from, vec &target, float distsquared)
     if(d->weaponsel->type==GUN_SHOTGUN)
     {
         playerent *hits[3*SGRAYS];
+        int hitzones[3*SGRAYS];
 
         loopk(3)
         loopi(SGRAYS)
@@ -792,8 +793,9 @@ void shorten(const vec &from, vec &target, float distsquared)
             rayscount++;
             int h = k*SGRAYS+i;
 
-            if((hits[h]=intersectclosest(from,sgr[h].rv,d,distsquared,hitzone)))
-                shorten(from,sgr[h].rv,(hitdistsquared=distsquared));
+            hits[h] = intersectclosest(from,sgr[h].rv,d,distsquared,hitzone);
+            hitzones[h] = hits[h] ? hitzone : -1;
+            if(hits[h]) shorten(from,sgr[h].rv,(hitdistsquared=distsquared));
         }
 
         loopk(3)
@@ -807,6 +809,7 @@ void shorten(const vec &from, vec &target, float distsquared)
                 hits[h]=NULL;
 
                 int numhits_o=0,numhits_m=0,numhits_c=0;
+                bool headshot = hitzones[h] == 2;
 
                 switch(sgr[h].ds)
                 {
@@ -819,6 +822,7 @@ void shorten(const vec &from, vec &target, float distsquared)
                 {
                     if(hits[j]==o)
                     {
+                        if(hitzones[j] == 2) headshot = true;
                         hits[j]=NULL;
 
                         switch(sgr[j].ds)
@@ -854,7 +858,7 @@ void shorten(const vec &from, vec &target, float distsquared)
 
                 int dmgreal=(int)ceil(dmg4r);
 
-                int info=(withBONUS ? SGDMGBONUS:0)|(numhits_c<<8)|(numhits_m<<16)|(numhits_o<<24);
+                int info=(withBONUS ? SGDMGBONUS:0)|(numhits_c<<8)|(numhits_m<<16)|(numhits_o<<24)|(headshot ? 0x80000000 : 0);
 
                 if(numhits)
                 {
