@@ -55,7 +55,7 @@ jobs:
           test "$(uname -m)" = "i686"
           command -v i686-w64-mingw32-g++
           i686-w64-mingw32-g++ -dumpmachine
-          pacman -Q mingw-w64-i686-enet mingw-w64-i686-SDL2
+          pacman -Q mingw-w64-i686-opus mingw-w64-i686-gcc
 
       - name: Prepare missing Windows resource script
         run: |
