@@ -57,6 +57,13 @@ jobs:
             make
             wget
 
+      - name: Restore cached Opus library
+        uses: actions/cache@v4
+        with:
+          path: .github-cache/opus
+          key: iRx-opus-1.5.2-mingw32-${{ runner.os }}
+          save-always: true
+
       - name: Restore compiler and dependency caches
         uses: actions/cache@v4
         with:
@@ -109,20 +116,26 @@ jobs:
           test -f source/lib/libOpenAL32.a
           test -f source/lib/libvorbisfile.a
 
-      - name: Build static 32-bit Opus (cached)
+      - name: Restore or build static 32-bit Opus
         run: |
           set -euxo pipefail
-          if [ ! -f /mingw32/lib/libopus.a ] || [ ! -f /mingw32/include/opus/opus.h ]; then
-            wget -q https://downloads.xiph.org/releases/opus/opus-1.5.2.tar.gz -O "$RUNNER_TEMP/opus.tar.gz"
-            mkdir -p "$RUNNER_TEMP/opus-src"
-            tar -xzf "$RUNNER_TEMP/opus.tar.gz" -C "$RUNNER_TEMP/opus-src"
-            cd "$RUNNER_TEMP/opus-src/opus-1.5.2"
-            ./configure --host=i686-w64-mingw32 --prefix=/mingw32 --disable-shared --enable-static --disable-extra-programs --disable-doc
+          workspace="$(cygpath -u "$GITHUB_WORKSPACE")"
+          opus_prefix="$workspace/.github-cache/opus"
+          if [ ! -s "$opus_prefix/lib/libopus.a" ] || [ ! -s "$opus_prefix/include/opus/opus.h" ]; then
+            opus_tmp="$(mktemp -d)"
+            wget -q https://downloads.xiph.org/releases/opus/opus-1.5.2.tar.gz -O "$opus_tmp/opus.tar.gz"
+            tar -xzf "$opus_tmp/opus.tar.gz" -C "$opus_tmp"
+            cd "$opus_tmp/opus-1.5.2"
+            ./configure --host=i686-w64-mingw32 --prefix="$opus_prefix" --disable-shared --enable-static --disable-extra-programs --disable-doc
             make -j"$(nproc)"
             make install
           fi
-          test -f /mingw32/lib/libopus.a
-          test -f /mingw32/include/opus/opus.h
+          install -D "$opus_prefix/lib/libopus.a" /mingw32/lib/libopus.a
+          mkdir -p /mingw32/include
+          rm -rf /mingw32/include/opus
+          cp -a "$opus_prefix/include/opus" /mingw32/include/opus
+          test -s /mingw32/lib/libopus.a
+          test -s /mingw32/include/opus/opus.h
 
       - name: Prepare missing Windows resource script
         run: |
