@@ -1514,10 +1514,19 @@ static void voice_box(const char *name, const char *team_label, int team, int x,
         name_g = name_g * 3 / 4;
         name_b = name_b * 3 / 4;
     }
-    vtext(name, x + 72, y + 31, 0.38f, name_r, name_g, name_b, 255);
+    const int text_area_width = boxw - 84;
+    const int measured_name_width = max(1, text_width(name));
+    const float name_scale = min(0.38f, float(text_area_width) / float(measured_name_width));
+    const int rendered_name_width = int(measured_name_width * name_scale);
+    const int name_x = x + 72 + (text_area_width - rendered_name_width) / 2;
+    vtext(name, name_x, y + 31, name_scale, name_r, name_g, name_b, 255);
 
     const bool local = strcmp(team_label, "YOU") == 0;
-    vtext(team_label, x + 72, y + 51, 0.25f, local ? 255 : 170, local ? 210 : 190, local ? 80 : 210, 230);
+    const int team_width = text_width(team_label);
+    const float team_scale = 0.25f;
+    const int rendered_team_width = int(team_width * team_scale);
+    const int team_x = x + 72 + (text_area_width - rendered_team_width) / 2;
+    vtext(team_label, team_x, y + 51, team_scale, local ? 255 : 170, local ? 210 : 190, local ? 80 : 210, 230);
 }
 
 void voicechat_render()
