@@ -4,6 +4,7 @@
 #include <SDL.h>
 #include <enet/enet.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #include <math.h>
 #include <opus/opus.h>
@@ -710,7 +711,8 @@ bool voicechat_test_mode()
 
 void voicechat_receive(int sender, const uchar *data, int len)
 {
-    if(!initialized || !audio_mutex || sender < 0 || sender >= VOICE_MAX_CLIENTS || !voice_decoders[sender])
+    playerent *sender_player = sender >= 0 ? getclient(sender) : NULL;
+    if(!initialized || !audio_mutex || sender < 0 || sender >= VOICE_MAX_CLIENTS || !voice_decoders[sender] || (sender_player && sender_player->muted))
         return;
     if(!data || len <= 0 || len > VOICE_MAX_ENCODED_FRAME)
         return;
