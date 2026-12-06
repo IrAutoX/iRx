@@ -310,42 +310,41 @@ VARP(localfootsteps, 0, 1, 1);
 
 void audiomanager::updateplayerfootsteps(playerent *p)
 {
-    if(!p || ispaused) return;
+    if(!p || ispaused || nosound || !player1 || !camera1) return;
 
-    const int footstepradius = 20;
+    const bool local = p == player1;
+    const int footstepSounds[] = { S_FOOTSTEPS, S_FOOTSTEPSCROUCH, S_WATERFOOTSTEPS, S_WATERFOOTSTEPSCROUCH };
+    const bool moving = p->move || p->strafe;
+    const bool grounded = p->onfloor || p->timeinair <= 50;
+    const bool audible = footsteps && (!local || localfootsteps) && p->state == CS_ALIVE &&
+        lastmillis-p->lastpain >= 300 && grounded && moving && !p->inwater;
 
-    static int customfootsteps = -2;
-    if(customfootsteps == -2) customfootsteps = addsound("player/footsteps.ogg", 100, 0, false, gamesounds, true, footstepradius);
+    int selected = -1;
+    if(audible)
+    {
+        const bool shallowwater = p->o.z-p->eyeheight+0.25f < waterlevel;
+        selected = shallowwater ? (p->crouching ? S_WATERFOOTSTEPSCROUCH : S_WATERFOOTSTEPS) :
+            (p->crouching ? S_FOOTSTEPSCROUCH : S_FOOTSTEPS);
+    }
 
-    bool local = (p == player1);
-    camerareference localref;
     physentreference playerref(p);
-    const worldobjreference &ref = local ? static_cast<const worldobjreference &>(localref) : static_cast<const worldobjreference &>(playerref);
-    location *step = customfootsteps >= 0 ? locations.find(customfootsteps, &ref, gamesounds) : NULL;
+    camerareference cameraref;
+    const worldobjreference &ref = local ? static_cast<const worldobjreference &>(cameraref) :
+        static_cast<const worldobjreference &>(playerref);
 
-    bool inrange = footsteps && (local || (camera1->o.dist(p->o) < footstepradius));
-
-    if(!footsteps || (local && !localfootsteps) || !inrange || p->state != CS_ALIVE || lastmillis-p->lastpain < 300 || (!p->onfloor && p->timeinair>50) || (!p->move && !p->strafe) || p->inwater)
+    location *step = NULL;
+    loopi(sizeof(footstepSounds)/sizeof(footstepSounds[0]))
     {
-        const int minplaytime = 200;
-        if(step && step->playmillis+minplaytime<=totalmillis) step->drop();
+        const int sound = footstepSounds[i];
+        location *existing = locations.find(sound, &ref, gamesounds);
+        if(sound == selected) step = existing;
+        else if(existing) existing->drop();
     }
-    else
-    {
-        // play footsteps
 
-        float grounddist = 0;
-        if(!((int(p->o.x) | int(p->o.y)) & ~(ssize - 1))) grounddist = waterlevel - S((int)p->o.x, (int)p->o.y)->floor;
-        bool water = p->o.z - p->eyeheight+0.25f < waterlevel;
-        if(water && grounddist > p->eyeheight) return; // don't play step sound when jumping into water
+    if(selected < 0) return;
 
-        if(!step && customfootsteps >= 0)
-        {
-            float rndoffset = float(rnd(500))/500.0f;
-            step = _playsound(customfootsteps, ref, local ? SP_HIGH : SP_LOW, rndoffset);
-        }
-        if(step && step->src) step->src->gain(p->crouching ? 0.45f : 1.0f);
-    }
+    if(!step) step = _playsound(selected, ref, local ? SP_HIGHEST : SP_HIGH, 0.0f, true);
+    if(step && step->src) step->setvolume(p->crouching ? 0.45f : 1.0f);
 }
 
 // manage looping sounds
