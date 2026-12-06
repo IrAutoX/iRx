@@ -160,7 +160,7 @@ void mlog(int level, const char *msg, ...) // log line from main thread (never b
 #ifdef STANDALONE
 void conoutf(const char *s, ...)
 {
-    defformatstring(sf, s, s);
+    defvformatstring(sf, s, s);
     mlog(ACLOG_INFO, "%s", sf);
 }
 #endif
