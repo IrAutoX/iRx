@@ -329,21 +329,21 @@ void audiomanager::updateplayerfootsteps(playerent *p)
 
     physentreference playerref(p);
     camerareference cameraref;
-    const worldobjreference &ref = local ? static_cast<const worldobjreference &>(cameraref) :
-        static_cast<const worldobjreference &>(playerref);
+    worldobjreference *ref = local ? static_cast<worldobjreference *>(&cameraref) :
+        static_cast<worldobjreference *>(&playerref);
 
     location *step = NULL;
     loopi(sizeof(footstepSounds)/sizeof(footstepSounds[0]))
     {
         const int sound = footstepSounds[i];
-        location *existing = locations.find(sound, &ref, gamesounds);
+        location *existing = locations.find(sound, ref, gamesounds);
         if(sound == selected) step = existing;
         else if(existing) existing->drop();
     }
 
     if(selected < 0) return;
 
-    if(!step) step = _playsound(selected, ref, local ? SP_HIGHEST : SP_HIGH, 0.0f, true);
+    if(!step) step = _playsound(selected, *ref, local ? SP_HIGHEST : SP_HIGH, 0.0f, true);
     if(step && step->src) step->setvolume(p->crouching ? 0.45f : 1.0f);
 }
 
