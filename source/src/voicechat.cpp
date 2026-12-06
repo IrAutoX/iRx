@@ -9,6 +9,7 @@
 #include <opus/opus.h>
 
 extern void sendpackettoserv(int chan, ENetPacket *packet);
+extern int connected;
 
 #define VOICE_PACKET_MAGIC 0x49525643
 #define VOICE_MAX_CLIENTS 256
@@ -70,6 +71,8 @@ SVARP(voice_ptt_bind, "Z");
 
 static float dc_filter_x = 0.0f;
 static float dc_filter_y = 0.0f;
+static float noise_floor = 180.0f;
+static int voice_network_state = -1;
 
 static void destroy_opus()
 {
@@ -98,19 +101,30 @@ static int clamp_sample(int value)
 
 static int16_t process_capture_sample(int16_t sample)
 {
-    float x = (float)sample;
-
-    float y = x - dc_filter_x + (dc_filter_y * 0.995f);
-
+    const float x = (float)sample;
+    float y = x - dc_filter_x + dc_filter_y * 0.995f;
     dc_filter_x = x;
     dc_filter_y = y;
 
-    if(y > 32767.0f)
-        y = 32767.0f;
+    const float magnitude = fabsf(y);
+    if(magnitude < noise_floor * 2.2f)
+    {
+        const float rate = magnitude < noise_floor ? 0.0025f : 0.00015f;
+        noise_floor += (magnitude - noise_floor) * rate;
+        if(noise_floor < 60.0f) noise_floor = 60.0f;
+        if(noise_floor > 1800.0f) noise_floor = 1800.0f;
+    }
 
-    if(y < -32768.0f)
-        y = -32768.0f;
+    const float threshold = noise_floor * 2.4f > 180.0f ? noise_floor * 2.4f : 180.0f;
+    float gain = 1.0f;
+    if(magnitude < threshold)
+        gain = 0.10f;
+    else if(magnitude < threshold * 2.5f)
+        gain = 0.10f + 0.90f * ((magnitude - threshold) / (threshold * 1.5f));
 
+    y *= gain;
+    if(y > 32767.0f) y = 32767.0f;
+    if(y < -32768.0f) y = -32768.0f;
     return (int16_t)y;
 }
 
@@ -391,11 +405,12 @@ void voicechat_init()
             return;
         }
     }
-    opus_encoder_ctl(voice_encoder, OPUS_SET_BITRATE(24000));
-    opus_encoder_ctl(voice_encoder, OPUS_SET_COMPLEXITY(5));
+    opus_encoder_ctl(voice_encoder, OPUS_SET_BITRATE(32000));
+    opus_encoder_ctl(voice_encoder, OPUS_SET_COMPLEXITY(8));
     opus_encoder_ctl(voice_encoder, OPUS_SET_SIGNAL(OPUS_SIGNAL_VOICE));
     opus_encoder_ctl(voice_encoder, OPUS_SET_INBAND_FEC(1));
-    opus_encoder_ctl(voice_encoder, OPUS_SET_PACKET_LOSS_PERC(10));
+    opus_encoder_ctl(voice_encoder, OPUS_SET_PACKET_LOSS_PERC(8));
+    opus_encoder_ctl(voice_encoder, OPUS_SET_DTX(1));
 
     if(!open_capture_device())
     {
@@ -471,6 +486,8 @@ void voicechat_init()
 
     dc_filter_x = 0.0f;
     dc_filter_y = 0.0f;
+    noise_floor = 180.0f;
+    voice_network_state = -1;
 
     clear_local_buffer();
     clear_all_remote();
@@ -543,6 +560,7 @@ void voicechat_set_ptt(bool active)
 
         dc_filter_x = 0.0f;
         dc_filter_y = 0.0f;
+        noise_floor = 180.0f;
 
         clear_local_buffer();
     }
@@ -656,11 +674,6 @@ void voicechat_receive(int sender, const uchar *data, int len)
         v.read_pos = v.write_pos;
         v.count = 0;
     }
-    if(v.count > VOICE_TARGET_BUFFER_SAMPLES * 2)
-    {
-        SDL_UnlockMutex(audio_mutex);
-        return;
-    }
     for(int i = 0; i < VOICE_FRAME_SAMPLES; ++i)
     {
         if(v.count >= VOICE_REMOTE_BUFFER_SAMPLES)
@@ -767,6 +780,23 @@ void voicechat_update()
         voicechat_init();
 
     if(!initialized)
+        return;
+
+    const bool network_connected = connected != 0;
+    const int network_state = network_connected ? 1 : 0;
+    if(network_state != voice_network_state)
+    {
+        voice_network_state = network_state;
+        voicechat_set_ptt(false);
+        send_frame_count = 0;
+        clear_local_buffer();
+        clear_all_remote();
+        if(voice_encoder) opus_encoder_ctl(voice_encoder, OPUS_RESET_STATE);
+        for(int i = 0; i < VOICE_MAX_CLIENTS; ++i)
+            if(voice_decoders[i]) opus_decoder_ctl(voice_decoders[i], OPUS_RESET_STATE);
+    }
+
+    if(!network_connected)
         return;
 
     const Uint8 *keyboard = SDL_GetKeyboardState(NULL);
