@@ -44,6 +44,7 @@ jobs:
         uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW32
+          suppress-deprecation-warnings: msystem-mingw32
           update: true
           install: >-
             mingw-w64-i686-gcc
@@ -51,7 +52,7 @@ jobs:
             mingw-w64-i686-crt
             mingw-w64-i686-headers
             mingw-w64-i686-libwinpthread
-            mingw-w64-i686-ccache
+            ccache
             git
             make
             wget
