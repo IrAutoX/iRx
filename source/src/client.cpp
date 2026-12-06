@@ -109,7 +109,8 @@ COMMANDF(voicechatdevices, "", ()
     loopi(count)
     {
         const char *name = voicechat_capture_device_name(i);
-        string label, action;
+        string label;
+        string action;
         int label_len = 0;
         if(name)
         {
