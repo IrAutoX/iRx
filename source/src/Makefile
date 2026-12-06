@@ -56,8 +56,8 @@ endif
 MV=mv
 ifneq (,$(findstring MINGW,$(PLATFORM)))
 WINDRES= windres
-CLIENT_INCLUDES= $(INCLUDES) -I../include -I/mingw32/include/SDL2
-CLIENT_LIBS= -mwindows -L../lib -L/mingw32/lib -lSDL2 -lSDL2_image -lz -lopengl32 -lenet -Wl,-Bstatic -lopus -Wl,-Bdynamic -lm -lOpenAL32 -lvorbisfile -lws2_32 -lwinmm -lwinhttp
+CLIENT_INCLUDES= $(INCLUDES) -I../include
+CLIENT_LIBS= -mwindows -L../lib -Wl,-Bstatic -lSDL2 -lSDL2_image -llibpng16-16 -llibjpeg-9 -lz -lenet -lopus -lOpenAL32 -lvorbisfile -lvorbis -logg -Wl,-Bdynamic -lopengl32 -lws2_32 -lwinmm -lwinhttp -luser32 -lgdi32 -limm32 -lversion -lole32 -loleaut32 -lsetupapi -luuid -lcfgmgr32 -ldinput8 -ldxguid -lshell32 -ladvapi32
 else
 USRLIB=$(shell if [ -e /usr/lib64 ]; then echo "/usr/lib64"; else echo "/usr/lib"; fi)
 CLIENT_INCLUDES= $(INCLUDES) -I/usr/include `sdl2-config --cflags` -idirafter ../include
@@ -135,8 +135,8 @@ CLIENT_OBJS= \
 CLIENT_PCH= cube.h.gch
 
 ifneq (,$(findstring MINGW,$(PLATFORM)))
-SERVER_INCLUDES= -DSTANDALONE $(INCLUDES) -I../include -I/mingw32/include/SDL2
-SERVER_LIBS= -L../lib -L/mingw32/lib -lzdll -lenet -lSDL2 -lz -lws2_32 -lwinmm
+SERVER_INCLUDES= -DSTANDALONE $(INCLUDES) -I../include
+SERVER_LIBS= -L../lib -Wl,-Bstatic -lzdll -lenet -lz -Wl,-Bdynamic -lws2_32 -lwinmm
 else
 SERVER_INCLUDES= -DSTANDALONE $(INCLUDES)
 SERVER_LIBS= -L../enet/.libs -lenet -lz -lpthread
