@@ -56,12 +56,23 @@ jobs:
             git
             make
             wget
+            autoconf
+            automake
+            libtool
+            pkgconf
 
       - name: Restore cached Opus library
         uses: actions/cache@v4
         with:
           path: .github-cache/opus
           key: iRx-opus-1.5.2-mingw32-${{ runner.os }}
+          save-always: true
+
+      - name: Restore cached RNNoise library
+        uses: actions/cache@v4
+        with:
+          path: .github-cache/rnnoise
+          key: iRx-rnnoise-70f1d256-mingw32-${{ runner.os }}
           save-always: true
 
       - name: Restore compiler and dependency caches
@@ -76,7 +87,7 @@ jobs:
             C:/msys64/mingw32/lib/libopus.a
             C:/msys64/mingw32/lib/libopus.la
             C:/msys64/mingw32/include/opus
-          key: iRx-mingw32-${{ runner.os }}-${{ hashFiles('source/src/**', 'source/include/**', 'source/lib/**', 'source/src/Makefile', '.github/workflows/windows-mingw32.yml') }}
+          key: iRx-mingw32-rnnoise-${{ runner.os }}-${{ hashFiles('source/src/**', 'source/include/**', 'source/lib/**', 'source/src/Makefile', '.github/workflows/windows-mingw32.yml') }}
           restore-keys: |
             iRx-mingw32-${{ runner.os }}-
 
@@ -111,6 +122,8 @@ jobs:
           test -s source/include/vorbis/codec.h
           test -s source/include/jpeglib.h
           test -s source/include/zlib.h
+          test -s /mingw32/include/rnnoise.h
+          test -s /mingw32/lib/librnnoise.a
 
       - name: Verify 32-bit toolchain and dependencies
         run: |
@@ -144,6 +157,27 @@ jobs:
           cp -a "$opus_prefix/include/opus" /mingw32/include/opus
           test -s /mingw32/lib/libopus.a
           test -s /mingw32/include/opus/opus.h
+
+      - name: Build and install static 32-bit RNNoise
+        run: |
+          set -euxo pipefail
+          workspace="$(cygpath -u "$GITHUB_WORKSPACE")"
+          rnnoise_prefix="$workspace/.github-cache/rnnoise"
+          if [ ! -s "$rnnoise_prefix/lib/librnnoise.a" ] || [ ! -s "$rnnoise_prefix/include/rnnoise.h" ]; then
+            rnnoise_tmp="$(mktemp -d)"
+            wget -q https://github.com/xiph/rnnoise/archive/70f1d256acd4b34a572f999a05c87bf00b67730d.tar.gz -O "$rnnoise_tmp/rnnoise.tar.gz"
+            tar -xzf "$rnnoise_tmp/rnnoise.tar.gz" -C "$rnnoise_tmp"
+            cd "$rnnoise_tmp/rnnoise-70f1d256acd4b34a572f999a05c87bf00b67730d"
+            ./autogen.sh
+            ./configure --host=i686-w64-mingw32 --prefix="$rnnoise_prefix" --disable-shared --enable-static --disable-examples --disable-doc --disable-x86-rtcd
+            make -j"$(nproc)"
+            make install
+          fi
+          install -D "$rnnoise_prefix/lib/librnnoise.a" /mingw32/lib/librnnoise.a
+          install -D "$rnnoise_prefix/include/rnnoise.h" /mingw32/include/rnnoise.h
+          test -s /mingw32/lib/librnnoise.a
+          test -s /mingw32/include/rnnoise.h
+          objdump -f /mingw32/lib/librnnoise.a | grep -q 'architecture: i386'
 
       - name: Prepare missing Windows resource script
         run: |
