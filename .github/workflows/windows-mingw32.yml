@@ -43,13 +43,6 @@ jobs:
             mingw-w64-i686-crt
             mingw-w64-i686-headers
             mingw-w64-i686-libwinpthread
-            mingw-w64-i686-SDL2
-            mingw-w64-i686-SDL2_image
-            mingw-w64-i686-enet
-            mingw-w64-i686-openal
-            mingw-w64-i686-libvorbis
-            mingw-w64-i686-zlib
-            mingw-w64-i686-opus
             git
             make
 
@@ -59,7 +52,9 @@ jobs:
           test "$(uname -m)" = "i686"
           command -v i686-w64-mingw32-g++
           i686-w64-mingw32-g++ -dumpmachine
-          pacman -Q mingw-w64-i686-opus mingw-w64-i686-SDL2 mingw-w64-i686-enet
+          pacman -U --noconfirm https://mirror.msys2.org/mingw/mingw32/mingw-w64-i686-opus-1.6.1-2-any.pkg.tar.zst
+          pacman -Q mingw-w64-i686-opus
+          test -f /mingw32/lib/libopus.a
 
       - name: Prepare missing Windows resource script
         run: |
