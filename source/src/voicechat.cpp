@@ -552,9 +552,13 @@ void voicechat_set_ptt(bool active)
         speaking = false;
         send_frame_count = 0;
 
+        if(capture_device)
+            SDL_LockAudioDevice(capture_device);
         capture_frame_count = 0;
         if(voice_denoiser)
             rnnoise_init(voice_denoiser, NULL);
+        if(capture_device)
+            SDL_UnlockAudioDevice(capture_device);
 
         clear_local_buffer();
     }
