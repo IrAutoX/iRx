@@ -50,9 +50,8 @@ jobs:
       - name: Verify 32-bit toolchain and dependencies
         run: |
           set -euxo pipefail
-          test "$(uname -m)" = "i686"
           command -v i686-w64-mingw32-g++
-          i686-w64-mingw32-g++ -dumpmachine
+          i686-w64-mingw32-g++ -dumpmachine | grep -q "^i686-w64-mingw32$"
           test -f source/lib/libSDL2.a
           test -f source/lib/libSDL2_image.a
           test -f source/lib/libOpenAL32.a
