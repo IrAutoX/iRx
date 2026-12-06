@@ -110,7 +110,7 @@ bool oggstream::open(const char *f)
     if(!f) return false;
     if(playing() || isopen) reset();
 
-    const char *exts[] = { "", ".wav", ".ogg" };
+    const char *exts[] = { "", ".ogg" };
     string filepath;
 
     loopi(sizeof(exts)/sizeof(exts[0]))
