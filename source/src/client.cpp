@@ -113,7 +113,7 @@ COMMANDF(voicechatdevices, "", ()
         copystring(label, name && name[0] ? name : "Microphone");
         filterrichtext(label, label, strlen(label));
         defformatstring(item)("%s%s", i == voicechat_capture_device_selected() ? "[selected] " : "", label);
-        formatstring(action, "voicechat_setmic %d; voicechatmenu", i);
+        formatstring(action)("voicechat_setmic %d; voicechatmenu", i);
         menuitemowned(menu, item, action, "Select this microphone");
     }
 
