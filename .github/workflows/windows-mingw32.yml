@@ -32,6 +32,15 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Fetch ENet headers
+        run: |
+          set -euxo pipefail
+          if [ ! -f source/enet/include/enet/enet.h ]; then
+            git clone --depth 1 https://github.com/lsalzman/enet.git source/enet
+          fi
+          test -f source/enet/include/enet/enet.h
+          test -f source/lib/enet.lib
+
       - name: Set up MSYS2 MinGW 32-bit
         uses: msys2/setup-msys2@v2
         with:
