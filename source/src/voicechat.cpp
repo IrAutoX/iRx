@@ -45,7 +45,7 @@ static SDL_AudioSpec playback_spec;
 
 static SDL_mutex *audio_mutex = NULL;
 static OpusEncoder *voice_encoder = NULL;
-static OpusDecoder *voice_decoder = NULL;
+static OpusDecoder *voice_decoders[VOICE_MAX_CLIENTS] = { NULL };
 
 static int16_t local_buffer[VOICE_CAPTURE_BUFFER_SAMPLES];
 static int local_read_pos = 0;
@@ -315,24 +315,33 @@ void voicechat_init()
         if(voice_encoder) opus_encoder_destroy(voice_encoder);
         voice_encoder = NULL;
         if(voice_encoder) opus_encoder_destroy(voice_encoder);
-        if(voice_decoder) opus_decoder_destroy(voice_decoder);
+        for(int i = 0; i < VOICE_MAX_CLIENTS; ++i)
+        {
+            if(voice_decoders[i]) opus_decoder_destroy(voice_decoders[i]);
+            voice_decoders[i] = NULL;
+        }
         voice_encoder = NULL;
-        voice_decoder = NULL;
         SDL_DestroyMutex(audio_mutex);
         audio_mutex = NULL;
         return;
     }
-    voice_decoder = opus_decoder_create(SAMPLE_RATE, CHANNELS, &opus_error);
-    if(!voice_decoder || opus_error != OPUS_OK)
+    for(int i = 0; i < VOICE_MAX_CLIENTS; ++i)
     {
-        conoutf("VoiceChat: Opus decoder creation failed");
-        if(voice_decoder) opus_decoder_destroy(voice_decoder);
-        voice_decoder = NULL;
-        opus_encoder_destroy(voice_encoder);
-        voice_encoder = NULL;
-        SDL_DestroyMutex(audio_mutex);
-        audio_mutex = NULL;
-        return;
+        voice_decoders[i] = opus_decoder_create(SAMPLE_RATE, CHANNELS, &opus_error);
+        if(!voice_decoders[i] || opus_error != OPUS_OK)
+        {
+            conoutf("VoiceChat: Opus decoder creation failed");
+            for(int j = 0; j <= i; ++j)
+            {
+                if(voice_decoders[j]) opus_decoder_destroy(voice_decoders[j]);
+                voice_decoders[j] = NULL;
+            }
+            opus_encoder_destroy(voice_encoder);
+            voice_encoder = NULL;
+            SDL_DestroyMutex(audio_mutex);
+            audio_mutex = NULL;
+            return;
+        }
     }
     opus_encoder_ctl(voice_encoder, OPUS_SET_BITRATE(24000));
     opus_encoder_ctl(voice_encoder, OPUS_SET_COMPLEXITY(5));
@@ -464,9 +473,12 @@ void voicechat_shutdown()
     }
 
     if(voice_encoder) opus_encoder_destroy(voice_encoder);
-    if(voice_decoder) opus_decoder_destroy(voice_decoder);
+    for(int i = 0; i < VOICE_MAX_CLIENTS; ++i)
+    {
+        if(voice_decoders[i]) opus_decoder_destroy(voice_decoders[i]);
+        voice_decoders[i] = NULL;
+    }
     voice_encoder = NULL;
-    voice_decoder = NULL;
 
     if(audio_mutex)
     {
@@ -524,15 +536,13 @@ bool voicechat_is_speaking()
 
 void voicechat_receive(int sender, const uchar *data, int len)
 {
-    if(!initialized || !audio_mutex || !voice_decoder)
-        return;
-    if(sender < 0 || sender >= VOICE_MAX_CLIENTS)
+    if(!initialized || !audio_mutex || sender < 0 || sender >= VOICE_MAX_CLIENTS || !voice_decoders[sender])
         return;
     if(!data || len <= 0 || len > VOICE_MAX_ENCODED_FRAME)
         return;
 
     int16_t decoded[VOICE_FRAME_SAMPLES];
-    const int decoded_samples = opus_decode(voice_decoder, data, len, decoded, VOICE_FRAME_SAMPLES, 0);
+    const int decoded_samples = opus_decode(voice_decoders[sender], data, len, decoded, VOICE_FRAME_SAMPLES, 0);
     if(decoded_samples != VOICE_FRAME_SAMPLES)
         return;
 
