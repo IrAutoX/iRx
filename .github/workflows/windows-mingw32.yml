@@ -52,14 +52,6 @@ jobs:
             mingw-w64-i686-crt
             mingw-w64-i686-headers
             mingw-w64-i686-libwinpthread
-            mingw-w64-i686-SDL2
-            mingw-w64-i686-SDL2_image
-            mingw-w64-i686-openal
-            mingw-w64-i686-libvorbis
-            mingw-w64-i686-libogg
-            mingw-w64-i686-libpng
-            mingw-w64-i686-libjpeg-turbo
-            mingw-w64-i686-zlib
             ccache
             git
             make
@@ -106,23 +98,42 @@ jobs:
           test -f source/enet/include/enet/enet.h
           test -f source/lib/enet.lib
 
-      - name: Verify complete SDL2 development package
+      - name: Restore SDL2 headers from cached upstream source
+        uses: actions/cache@v4
+        with:
+          path: .github-cache/SDL2
+          key: iRx-sdl2-headers-2.0.12-${{ runner.os }}
+          save-always: true
+
+      - name: Prepare SDL2 headers
         run: |
           set -euxo pipefail
-          test -s /mingw32/include/SDL2/SDL_video.h
-          test -s /mingw32/include/SDL2/SDL_thread.h
-          test -s /mingw32/bin/SDL2.dll
-          test -s /mingw32/bin/SDL2_image.dll
+          if [ ! -s .github-cache/SDL2/include/SDL_video.h ]; then
+            rm -rf .github-cache/SDL2
+            mkdir -p .github-cache
+            git clone --depth 1 --branch release-2.0.12 https://github.com/libsdl-org/SDL.git .github-cache/SDL2
+          fi
+          for header in .github-cache/SDL2/include/SDL_*.h; do
+            name="$(basename "$header")"
+            if [ ! -s "source/include/$name" ]; then
+              cp "$header" "source/include/$name"
+            fi
+          done
+          test -s source/include/SDL_video.h
+          test -s source/include/SDL_thread.h
+          test -s source/include/SDL_syswm.h
 
       - name: Verify 32-bit toolchain and dependencies
         run: |
           set -euxo pipefail
           command -v i686-w64-mingw32-g++
           i686-w64-mingw32-g++ -dumpmachine | grep -q "^i686-w64-mingw32$"
-          test -f source/lib/libSDL2.a
-          test -f source/lib/libSDL2_image.a
-          test -f source/lib/libOpenAL32.a
-          test -f source/lib/libvorbisfile.a
+          for library in libSDL2.a libSDL2_image.a libOpenAL32.a libogg.a libvorbis.a libvorbisfile.a liblibjpeg-9.a liblibpng16-16.a libz.a enet.lib; do
+            test -s "source/lib/$library"
+          done
+          for library in libSDL2.a libSDL2_image.a libOpenAL32.a libogg.a libvorbis.a libvorbisfile.a liblibjpeg-9.a liblibpng16-16.a libz.a; do
+            i686-w64-mingw32-objdump -f "source/lib/$library" | grep -q 'architecture: i386'
+          done
 
       - name: Restore or build static 32-bit Opus
         run: |
@@ -196,28 +207,9 @@ jobs:
         run: |
           set -euxo pipefail
           mkdir -p bin_win32
-          runtime_dlls=(
-            SDL2.dll
-            SDL2_image.dll
-            OpenAL32.dll
-            libgcc_s_dw2-1.dll
-            libstdc++-6.dll
-            libwinpthread-1.dll
-            libvorbis-0.dll
-            libvorbisfile-3.dll
-            libogg-0.dll
-            libpng16-16.dll
-            libjpeg-8.dll
-            zlib1.dll
-          )
-          for dll in "${runtime_dlls[@]}"; do
-            if [ -s "/mingw32/bin/$dll" ]; then
-              cp -f "/mingw32/bin/$dll" bin_win32/
-            else
-              echo "Missing runtime dependency: $dll"
-              find /mingw32/bin -maxdepth 1 -iname "${dll%%-*}*.dll" -print
-              exit 1
-            fi
+          for dll in libgcc_s_dw2-1.dll libstdc++-6.dll libwinpthread-1.dll; do
+            test -s "/mingw32/bin/$dll"
+            cp -f "/mingw32/bin/$dll" bin_win32/
           done
           ls -lh bin_win32
 
