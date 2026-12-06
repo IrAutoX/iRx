@@ -56,7 +56,7 @@ endif
 MV=mv
 ifneq (,$(findstring MINGW,$(PLATFORM)))
 WINDRES= windres
-CLIENT_INCLUDES= $(INCLUDES) -I../include
+CLIENT_INCLUDES= $(INCLUDES) -I../include -I/mingw32/include/SDL2
 CLIENT_LIBS= -mwindows -L../lib -L/mingw32/lib -lSDL2 -lSDL2_image -lz -lopengl32 -lenet -Wl,-Bstatic -lopus -Wl,-Bdynamic -lm -lOpenAL32 -lvorbisfile -lws2_32 -lwinmm -lwinhttp
 else
 USRLIB=$(shell if [ -e /usr/lib64 ]; then echo "/usr/lib64"; else echo "/usr/lib"; fi)
@@ -135,7 +135,7 @@ CLIENT_OBJS= \
 CLIENT_PCH= cube.h.gch
 
 ifneq (,$(findstring MINGW,$(PLATFORM)))
-SERVER_INCLUDES= -DSTANDALONE $(INCLUDES) -I../include
+SERVER_INCLUDES= -DSTANDALONE $(INCLUDES) -I../include -I/mingw32/include/SDL2
 SERVER_LIBS= -L../lib -L/mingw32/lib -lzdll -lenet -lSDL2 -lz -lws2_32 -lwinmm
 else
 SERVER_INCLUDES= -DSTANDALONE $(INCLUDES)
