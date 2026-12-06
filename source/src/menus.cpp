@@ -845,6 +845,13 @@ void menuitemmanual(void *menu, char *text, char *action, color *bgcolor, const 
     m.items.add(new mitemmanual(&m, text, action, NULL, bgcolor, desc));
 }
 
+void menuitemowned(void *menu, const char *text, const char *action, const char *desc)
+{
+    if(!menu || !text) return;
+    gmenu &m = *(gmenu *)menu;
+    m.items.add(new mitemtext(&m, newstring(text), newstring(action ? action : ""), NULL, NULL, desc && *desc ? newstring(desc) : NULL));
+}
+
 void menuimagemanual(void *menu, const char *filename, const char *altfontname, char *text, char *action, color *bgcolor, const char *desc)
 {
     gmenu &m = *(gmenu *)menu;
