@@ -69,13 +69,6 @@ jobs:
           key: iRx-opus-1.5.2-mingw32-${{ runner.os }}
           save-always: true
 
-      - name: Restore cached SpeexDSP library
-        uses: actions/cache@v4
-        with:
-          path: .github-cache/speexdsp
-          key: iRx-speexdsp-1.2.1-mingw32-${{ runner.os }}
-          save-always: true
-
       - name: Restore cached RNNoise library
         uses: actions/cache@v4
         with:
@@ -184,27 +177,6 @@ jobs:
           test -s /mingw32/lib/librnnoise.a
           test -s /mingw32/include/rnnoise.h
           objdump -f /mingw32/lib/librnnoise.a | grep -q 'architecture: i386'
-
-      - name: Build and install static 32-bit SpeexDSP
-        run: |
-          set -euxo pipefail
-          workspace="$(cygpath -u "$GITHUB_WORKSPACE")"
-          speex_prefix="$workspace/.github-cache/speexdsp"
-          if [ ! -s "$speex_prefix/lib/libspeexdsp.a" ] || [ ! -s "$speex_prefix/include/speex/speex_preprocess.h" ]; then
-            speex_tmp="$(mktemp -d)"
-            wget -q https://downloads.xiph.org/releases/speex/speexdsp-1.2.1.tar.gz -O "$speex_tmp/speexdsp.tar.gz"
-            tar -xzf "$speex_tmp/speexdsp.tar.gz" -C "$speex_tmp"
-            cd "$speex_tmp/speexdsp-1.2.1"
-            ./configure --host=i686-w64-mingw32 --prefix="$speex_prefix" --disable-shared --enable-static --disable-examples
-            make -j"$(nproc)"
-            make install
-          fi
-          install -D "$speex_prefix/lib/libspeexdsp.a" /mingw32/lib/libspeexdsp.a
-          mkdir -p /mingw32/include/speex
-          cp -a "$speex_prefix/include/speex/." /mingw32/include/speex/
-          test -s /mingw32/lib/libspeexdsp.a
-          test -s /mingw32/include/speex/speex_preprocess.h
-          objdump -f /mingw32/lib/libspeexdsp.a | grep -q 'architecture: i386'
 
       - name: Prepare missing Windows resource script
         run: |

@@ -9,7 +9,6 @@
 #include <math.h>
 #include <opus/opus.h>
 #include <rnnoise.h>
-#include <speex/speex_preprocess.h>
 
 extern void sendpackettoserv(int chan, ENetPacket *packet);
 extern int connected;
@@ -52,7 +51,6 @@ static SDL_mutex *audio_mutex = NULL;
 static OpusEncoder *voice_encoder = NULL;
 static OpusDecoder *voice_decoders[VOICE_MAX_CLIENTS] = { NULL };
 static DenoiseState *voice_denoiser = NULL;
-static SpeexPreprocessState *voice_preprocess = NULL;
 static float capture_frame[VOICE_FRAME_SAMPLES];
 static int capture_frame_count = 0;
 
@@ -94,9 +92,6 @@ static void destroy_opus()
     if(voice_denoiser)
         rnnoise_destroy(voice_denoiser);
     voice_denoiser = NULL;
-    if(voice_preprocess)
-        speex_preprocess_state_destroy(voice_preprocess);
-    voice_preprocess = NULL;
     capture_frame_count = 0;
     memset(capture_frame, 0, sizeof(capture_frame));
 }
@@ -208,19 +203,12 @@ static void capture_callback(void *userdata, Uint8 *stream, int len)
     speaking = peak > 350;
 
     int16_t denoised[VOICE_FRAME_SAMPLES];
-    int16_t speex_frame[VOICE_FRAME_SAMPLES];
     float output_frame[VOICE_FRAME_SAMPLES];
     for(int i = 0; i < samples; ++i)
     {
         capture_frame[capture_frame_count++] = (float)input[i];
         if(capture_frame_count == VOICE_FRAME_SAMPLES)
         {
-            for(int j = 0; j < VOICE_FRAME_SAMPLES; ++j)
-                speex_frame[j] = (int16_t)(capture_frame[j] * 32768.0f);
-            if(voice_preprocess)
-                speex_preprocess_run(voice_preprocess, speex_frame);
-            for(int j = 0; j < VOICE_FRAME_SAMPLES; ++j)
-                capture_frame[j] = (float)speex_frame[j];
             rnnoise_process_frame(voice_denoiser, output_frame, capture_frame);
             for(int j = 0; j < VOICE_FRAME_SAMPLES; ++j)
             {
@@ -396,8 +384,7 @@ void voicechat_init()
         }
     }
     voice_denoiser = rnnoise_create(NULL);
-    voice_preprocess = speex_preprocess_state_init(VOICE_FRAME_SAMPLES, SAMPLE_RATE);
-    if(!voice_denoiser || !voice_preprocess)
+    if(!voice_denoiser)
     {
         conoutf("VoiceChat: RNNoise state creation failed");
         destroy_opus();
@@ -414,17 +401,6 @@ void voicechat_init()
         audio_mutex = NULL;
         return;
     }
-
-    int speex_denoise = 1;
-    int speex_noise_suppress = -12;
-    int speex_agc = 0;
-    int speex_vad = 0;
-    int speex_dereverb = 0;
-    speex_preprocess_ctl(voice_preprocess, SPEEX_PREPROCESS_SET_DENOISE, &speex_denoise);
-    speex_preprocess_ctl(voice_preprocess, SPEEX_PREPROCESS_SET_NOISE_SUPPRESS, &speex_noise_suppress);
-    speex_preprocess_ctl(voice_preprocess, SPEEX_PREPROCESS_SET_AGC, &speex_agc);
-    speex_preprocess_ctl(voice_preprocess, SPEEX_PREPROCESS_SET_VAD, &speex_vad);
-    speex_preprocess_ctl(voice_preprocess, SPEEX_PREPROCESS_SET_DEREVERB, &speex_dereverb);
 
     opus_encoder_ctl(voice_encoder, OPUS_SET_BITRATE(32000));
     opus_encoder_ctl(voice_encoder, OPUS_SET_COMPLEXITY(8));
@@ -514,9 +490,7 @@ void voicechat_init()
     SDL_PauseAudioDevice(capture_device, 0);
     SDL_PauseAudioDevice(playback_device, 0);
 
-    conoutf(
-        "VoiceChat: initialized SpeexDSP + RNNoise + Opus 48kHz mono 32kbps 10ms"
-    );
+    conoutf("VoiceChat: initialized RNNoise + Opus 48kHz mono 32kbps 10ms");
 }
 
 void voicechat_shutdown()
@@ -582,20 +556,6 @@ void voicechat_set_ptt(bool active)
         capture_frame_count = 0;
         if(voice_denoiser)
             rnnoise_init(voice_denoiser, NULL);
-        if(voice_preprocess)
-        {
-            speex_preprocess_state_destroy(voice_preprocess);
-            voice_preprocess = speex_preprocess_state_init(VOICE_FRAME_SAMPLES, SAMPLE_RATE);
-            if(voice_preprocess)
-            {
-                int denoise = 1, noise_suppress = -12, agc = 0, vad = 0, dereverb = 0;
-                speex_preprocess_ctl(voice_preprocess, SPEEX_PREPROCESS_SET_DENOISE, &denoise);
-                speex_preprocess_ctl(voice_preprocess, SPEEX_PREPROCESS_SET_NOISE_SUPPRESS, &noise_suppress);
-                speex_preprocess_ctl(voice_preprocess, SPEEX_PREPROCESS_SET_AGC, &agc);
-                speex_preprocess_ctl(voice_preprocess, SPEEX_PREPROCESS_SET_VAD, &vad);
-                speex_preprocess_ctl(voice_preprocess, SPEEX_PREPROCESS_SET_DEREVERB, &dereverb);
-            }
-        }
         if(capture_device)
             SDL_UnlockAudioDevice(capture_device);
 
@@ -676,20 +636,6 @@ bool voicechat_set_capture_device(int index)
     capture_frame_count = 0;
     if(voice_denoiser)
         rnnoise_init(voice_denoiser, NULL);
-    if(voice_preprocess)
-    {
-        speex_preprocess_state_destroy(voice_preprocess);
-        voice_preprocess = speex_preprocess_state_init(VOICE_FRAME_SAMPLES, SAMPLE_RATE);
-        if(voice_preprocess)
-        {
-            int denoise = 1, noise_suppress = -18, agc = 0, vad = 0, dereverb = 0;
-            speex_preprocess_ctl(voice_preprocess, SPEEX_PREPROCESS_SET_DENOISE, &denoise);
-            speex_preprocess_ctl(voice_preprocess, SPEEX_PREPROCESS_SET_NOISE_SUPPRESS, &noise_suppress);
-            speex_preprocess_ctl(voice_preprocess, SPEEX_PREPROCESS_SET_AGC, &agc);
-            speex_preprocess_ctl(voice_preprocess, SPEEX_PREPROCESS_SET_VAD, &vad);
-            speex_preprocess_ctl(voice_preprocess, SPEEX_PREPROCESS_SET_DEREVERB, &dereverb);
-        }
-    }
     clear_local_buffer();
     SDL_PauseAudioDevice(capture_device, 0);
     conoutf("VoiceChat: microphone changed to %s", selected_capture_device >= 0 ? SDL_GetAudioDeviceName(selected_capture_device, SDL_TRUE) : "System default");
