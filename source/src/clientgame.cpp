@@ -987,6 +987,18 @@ void dokill(playerent *pl, playerent *act, bool gib, int gun)
 {
     if(pl->state!=CS_ALIVE || intermission) return;
 
+    static int hsLocal = -2, hsLight = -2, hsHeavy = -2;
+    bool headshot = gib && gun != GUN_KNIFE;
+    if(headshot)
+    {
+        if(hsLocal == -2) hsLocal = audiomgr.addsound("packages/audio/player/hs.mp3", 100, 0, false, gamesounds, true, 0);
+        if(hsLight == -2) hsLight = audiomgr.addsound("packages/audio/player/hs2.wav", 100, 0, false, gamesounds, true, 40);
+        if(hsHeavy == -2) hsHeavy = audiomgr.addsound("packages/audio/player/hs1.wav", 100, 0, false, gamesounds, true, 40);
+        int nearby = (gun == GUN_SHOTGUN || gun == GUN_SNIPER || gun == GUN_GRENADE) ? hsHeavy : hsLight;
+        if(nearby >= 0 && act) audiomgr.playsound(nearby, act, SP_HIGH);
+        if(act == player1 && hsLocal >= 0) audiomgr.playsound(hsLocal, SP_HIGH);
+    }
+
     exechook(HOOK_SP, "onKill", "%d %d %d %d", act->clientnum, pl->clientnum, gun, gib ? 1 : 0);
 
     if(act == player1 && pl != act)

@@ -91,10 +91,10 @@ void processevent(client *c, shotevent &e)
                 {
                     damage = rays*guns[e.gun].damage;
                     gib = e.gun == GUN_KNIFE;
-                    if(e.gun == GUN_SNIPER && h.info != 0)
+                    if(h.info != 0)
                     {
                         gib = true;
-                        damage *= 3;
+                        damage = INT_MAX;
                     }
                 }
                 totalrays += rays;

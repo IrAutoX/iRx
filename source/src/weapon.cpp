@@ -896,7 +896,9 @@ void shorten(const vec &from, vec &target, float distsquared)
                 break;
         }
 
-        bool info=gib;
+        bool headshot = hitzone == 2;
+        if(headshot) gib = true;
+        bool info = headshot;
 
         hitpush(dam,o,d,from,to,d->weaponsel->type,gib,info?1:0);
 
