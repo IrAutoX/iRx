@@ -110,8 +110,15 @@ COMMANDF(voicechatdevices, "", ()
     {
         const char *name = voicechat_capture_device_name(i);
         string label, action;
-        copystring(label, name && name[0] ? name : "Microphone");
-        filterrichtext(label, label, strlen(label));
+        int label_len = 0;
+        if(name)
+        {
+            for(const uchar *p = (const uchar *)name; *p && label_len < MAXSTRLEN - 1; ++p)
+                if(*p >= 32 && *p != 127)
+                    label[label_len++] = (char)*p;
+        }
+        label[label_len] = '\0';
+        if(!label[0]) copystring(label, "Microphone");
         defformatstring(item)("%s%s", i == voicechat_capture_device_selected() ? "[selected] " : "", label);
         formatstring(action)("voicechat_setmic %d; voicechatmenu", i);
         menuitemowned(menu, item, action, "Select this microphone");
