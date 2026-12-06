@@ -60,6 +60,7 @@ jobs:
             automake
             libtool
             pkgconf
+            openssl
 
       - name: Restore cached Opus library
         uses: actions/cache@v4
@@ -230,6 +231,37 @@ jobs:
           objdump -f bin_win32/ac_server.exe
           objdump -f bin_win32/ac_client.exe | grep -q 'architecture: i386'
           objdump -f bin_win32/ac_server.exe | grep -q 'architecture: i386'
+
+      - name: Encrypt private linker maps
+        id: encrypt_maps
+        env:
+          IRX_MAP_PASSWORD: ${{ secrets.IRX_MAP_PASSWORD }}
+        run: |
+          set -euxo pipefail
+          if [ -z "${IRX_MAP_PASSWORD:-}" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::IRX_MAP_PASSWORD is not configured; linker maps will not be published."
+            rm -f bin_win32/ac_client.map bin_win32/ac_server.map
+            exit 0
+          fi
+          for map in bin_win32/ac_client.map bin_win32/ac_server.map; do
+            test -s "$map"
+            openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 -in "$map" -out "$map.enc" -pass env:IRX_MAP_PASSWORD
+            test -s "$map.enc"
+            rm -f "$map"
+          done
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload encrypted private linker maps
+        if: steps.encrypt_maps.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: iRx-Private-Linker-Maps-Encrypted
+          path: |
+            bin_win32/ac_client.map.enc
+            bin_win32/ac_server.map.enc
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Assemble Windows runtime package
         run: |
