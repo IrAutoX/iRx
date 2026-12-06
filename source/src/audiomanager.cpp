@@ -314,15 +314,11 @@ void audiomanager::updateplayerfootsteps(playerent *p)
 
     const int footstepradius = 20;
 
-    // find existing footstep sounds
+    static int customfootsteps = -2;
+    if(customfootsteps == -2) customfootsteps = addsound("packages/audio/player/footsteps.ogg", 100, 0, false, gamesounds, true, footstepradius);
+
     physentreference ref(p);
-    location *locs[] =
-    {
-        locations.find(S_FOOTSTEPS, &ref, gamesounds),
-        locations.find(S_FOOTSTEPSCROUCH, &ref, gamesounds),
-        locations.find(S_WATERFOOTSTEPS, &ref, gamesounds),
-        locations.find(S_WATERFOOTSTEPSCROUCH, &ref, gamesounds)
-    };
+    location *step = customfootsteps >= 0 ? locations.find(customfootsteps, &ref, gamesounds) : NULL;
 
     bool local = (p == camera1);
     bool inrange = footsteps && (local || (camera1->o.dist(p->o) < footstepradius));
@@ -330,13 +326,7 @@ void audiomanager::updateplayerfootsteps(playerent *p)
     if(!footsteps || (local && !localfootsteps) || !inrange || p->state != CS_ALIVE || lastmillis-p->lastpain < 300 || (!p->onfloor && p->timeinair>50) || (!p->move && !p->strafe) || p->inwater)
     {
         const int minplaytime = 200;
-        loopi(sizeof(locs)/sizeof(locs[0]))
-        {
-            location *l = locs[i];
-            if(!l) continue;
-            if(l->playmillis+minplaytime>totalmillis) continue; // tolerate short interruptions by enforcing a minimal playtime
-            l->drop();
-        }
+        if(step && step->playmillis+minplaytime<=totalmillis) step->drop();
     }
     else
     {
@@ -347,26 +337,12 @@ void audiomanager::updateplayerfootsteps(playerent *p)
         bool water = p->o.z - p->eyeheight+0.25f < waterlevel;
         if(water && grounddist > p->eyeheight) return; // don't play step sound when jumping into water
 
-        int stepsound;
-        if(p->crouching) stepsound = water ? S_WATERFOOTSTEPSCROUCH : S_FOOTSTEPSCROUCH; // crouch
-        else stepsound = water ? S_WATERFOOTSTEPS : S_FOOTSTEPS; // normal
-
-        // proc existing sounds
-        bool isplaying = false;
-        loopi(sizeof(locs)/sizeof(locs[0]))
+        if(!step && customfootsteps >= 0)
         {
-            location *l = locs[i];
-            if(!l) continue;
-            if(i+S_FOOTSTEPS==stepsound) isplaying = true; // already playing
-            else l->drop(); // different footstep sound, drop it
-        }
-
-        if(!isplaying)
-        {
-            // play
             float rndoffset = float(rnd(500))/500.0f;
-            _playsound(stepsound, ref, local ? SP_HIGH : SP_LOW, rndoffset);
+            step = _playsound(customfootsteps, ref, local ? SP_HIGH : SP_LOW, rndoffset);
         }
+        if(step && step->src) step->src->gain(p->crouching ? 0.45f : 1.0f);
     }
 }
 
