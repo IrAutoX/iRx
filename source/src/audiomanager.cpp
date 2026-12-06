@@ -320,7 +320,7 @@ void audiomanager::updateplayerfootsteps(playerent *p)
     physentreference ref(p);
     location *step = customfootsteps >= 0 ? locations.find(customfootsteps, &ref, gamesounds) : NULL;
 
-    bool local = (p == camera1);
+    bool local = (p == player1);
     bool inrange = footsteps && (local || (camera1->o.dist(p->o) < footstepradius));
 
     if(!footsteps || (local && !localfootsteps) || !inrange || p->state != CS_ALIVE || lastmillis-p->lastpain < 300 || (!p->onfloor && p->timeinair>50) || (!p->move && !p->strafe) || p->inwater)
@@ -552,7 +552,7 @@ void audiomanager::updateaudio()
     loopv(players)
     {
         playerent *p = players[i];
-        if(!p) continue;
+        if(!p || p == player1) continue;
         updateplayerfootsteps(p);
     }
 
