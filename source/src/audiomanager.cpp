@@ -984,7 +984,7 @@ void getmapsoundlist() // create a list of mapsound filenames
             if(sn > 4)
             {
                 const char *e = s + sn - 4;
-                if(!strcmp(e, ".ogg") || !strcmp(e, ".wav")) cvecprintf(res, "\"%s\"\n", s);
+                if(!strcmp(e, ".ogg")) cvecprintf(res, "\"%s\"\n", s);
             }
         }
     }
