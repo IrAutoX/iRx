@@ -40,18 +40,25 @@ COMMANDF(copyplayerserial, "", ()
 
 COMMANDF(serialmenu, "", ()
 {
-    execute(R"(newmenu "Player Identity" 0 0; menuheader "PLAYER IDENTITY" "Hardware-bound player serial"; menuitem "Show serial in console" [serial] "Print the current hardware serial" ""; menuitem "Copy serial to clipboard" [copyplayerserial] "Copy the serial without exposing it in menu text" ""; showmenu "Player Identity")");
+    void *menu = addmenu("Player Identity", "Player Identity", true);
+    menureset(menu);
+    menuheader(menu, newstring("PLAYER IDENTITY"), newstring("Hardware-bound player serial"), true);
+    menuitemowned(menu, "Show serial in console", "serial", "Print the current hardware serial in the console");
+    menuitemowned(menu, "Copy serial to clipboard", "copyplayerserial", "Copy the serial without exposing it in the menu");
+    showmenu("Player Identity");
 });
 
-COMMANDF(voicechat_setmode, "i", (int *mode)
+COMMANDF(voicechat_mode, "i", (int *mode)
 {
     voice_team_only = clamp(*mode, 0, 1);
+    conoutf("VoiceChat: mode set to %s", voice_team_only ? "team-only" : "global");
 });
 
-COMMANDF(voicechat_setbind, "s", (char *key)
+COMMANDF(voicechat_bind, "s", (char *key)
 {
-    if(key && key[0])
-        setsvar("voice_ptt_bind", key, false);
+    if(!key || !key[0]) return;
+    setsvar("voice_ptt_bind", key, false);
+    conoutf("VoiceChat: PTT binding set to %s", key);
 });
 
 COMMANDF(voicechat_testmic, "i", (int *enabled)
@@ -65,47 +72,83 @@ COMMANDF(voicechat_setmic, "i", (int *index)
         conoutf("\f3VoiceChat: could not switch microphone.");
 });
 
+COMMANDF(voicechat_listmics, "", ()
+{
+    const int count = voicechat_capture_device_count();
+    conoutf("VoiceChat: %d microphone device(s) detected", count);
+    loopi(count)
+    {
+        const char *name = voicechat_capture_device_name(i);
+        conoutf("  [%d] %s%s", i, name ? name : "Unknown", i == voicechat_capture_device_selected() ? " (selected)" : "");
+    }
+    conoutf("  [-1] System default microphone");
+});
+
+COMMANDF(voicechat_status, "", ()
+{
+    const int selected = voicechat_capture_device_selected();
+    const char *device = selected < 0 ? "System default" : voicechat_capture_device_name(selected);
+    conoutf("VoiceChat: %s | mode: %s | PTT: %s | test: %s | microphone: %s",
+        voicechat_is_initialized() ? "initialized" : "not initialized",
+        voice_team_only ? "team-only" : "global",
+        voice_ptt_bind && voice_ptt_bind[0] ? voice_ptt_bind : "unbound",
+        voicechat_test_mode() ? "on" : "off",
+        device ? device : "unavailable");
+});
+
 COMMANDF(voicechatdevices, "", ()
 {
     const int count = voicechat_capture_device_count();
-    defformatstring(menu)(R"(newmenu "Voice Microphones" 0 0; menuheader "MICROPHONE INPUT" "Choose the capture device")");
-    execute(menu);
+    void *menu = addmenu("Voice Microphones", "Voice Microphones", true);
+    menureset(menu);
+    menuheader(menu, newstring("MICROPHONE INPUT"), newstring("Select the input device used by Opus"), true);
 
     if(count <= 0)
-        execute(R"(menuitem "No microphone devices detected" "" "Check Windows microphone permissions and connections" "")");
+        menuitemowned(menu, "No microphone devices detected", "", "Check Windows microphone permissions and connections");
 
-    for(int i = 0; i < count; ++i)
+    loopi(count)
     {
-        const char *device = voicechat_capture_device_name(i);
-        string safe;
-        int out = 0;
-        if(device)
-        {
-            for(const uchar *p = (const uchar *)device; *p && out < MAXSTRLEN - 2; ++p)
-            {
-                if(*p < 32 || *p == '"' || *p == '\\' || *p == '[' || *p == ']' || *p == ';')
-                    continue;
-                safe[out++] = (char)*p;
-            }
-        }
-        safe[out] = '\0';
-        if(!safe[0]) copystring(safe, "Microphone");
-        defformatstring(item)(R"(menuitem "%s" [voicechat_setmic %d] "Select this microphone" "")", safe, i);
-        execute(item);
+        const char *name = voicechat_capture_device_name(i);
+        string label, action;
+        copystring(label, name && name[0] ? name : "Microphone");
+        filterrichtext(label, label, MAXSTRLEN);
+        defformatstring(item)("%s%s", i == voicechat_capture_device_selected() ? "[selected] " : "", label);
+        formatstring(action, "voicechat_setmic %d; voicechatmenu", i);
+        menuitemowned(menu, item, action, "Select this microphone");
     }
 
-    execute(R"(menuitem "System default microphone" [voicechat_setmic -1] "Use the Windows default input device" "")");
-    execute(R"(menuitem "Back to Voice Chat" [voicechatmenu] "" "")");
-    execute(R"(showmenu "Voice Microphones")");
+    menuitemowned(menu, "System default microphone", "voicechat_setmic -1; voicechatmenu", "Use the Windows default input device");
+    menuitemowned(menu, "Back to Voice Chat", "voicechatmenu", "Return to voice settings");
+    showmenu("Voice Microphones");
 });
 
 COMMANDF(voicechatmenu, "", ()
 {
+    void *menu = addmenu("Voice Chat", "Voice Chat", true);
+    menureset(menu);
+
     const char *mode = voice_team_only ? "Team-only" : "Global";
+    const char *bind = voice_ptt_bind && voice_ptt_bind[0] ? voice_ptt_bind : "Unbound";
     const bool testing = voicechat_test_mode();
-    const char *test = testing ? "Stop Test Mic" : "Test Mic (hold PTT)";
-    defformatstring(menu)(R"(newmenu "Voice Chat" 0 0; menuheader "VOICE CHAT" "Opus voice settings"; menuitem "Current mode: %s" "" "Voice routing mode" ""; menuitem "Use Global" [voicechat_setmode 0; voicechatmenu] "Send voice to all players" ""; menuitem "Use Team-only" [voicechat_setmode 1; voicechatmenu] "Send voice only to teammates" ""; menuitem "Bind PTT: Z" [voicechat_setbind Z; voicechatmenu] "Use Z as push-to-talk" ""; menuitem "Bind PTT: V" [voicechat_setbind V; voicechatmenu] "Use V as push-to-talk" ""; menuitem "Bind PTT: X" [voicechat_setbind X; voicechatmenu] "Use X as push-to-talk" ""; menuitem "Bind PTT: CAPSLOCK" [voicechat_setbind CAPSLOCK; voicechatmenu] "Use Caps Lock as push-to-talk" ""; menuitem "%s" [voicechat_testmic %d; voicechatmenu] "Send encoded microphone audio through the server and hear the decoded echo" ""; menuitem "Microphone Devices" [voicechatdevices] "List and select connected microphones" ""; showmenu "Voice Chat")", mode, test, testing ? 0 : 1);
-    execute(menu);
+
+    menuheader(menu, newstring("VOICE CHAT"), newstring("Opus voice settings and diagnostics"), true);
+
+    defformatstring(status)("Mode: %s", mode);
+    menuitemowned(menu, status, "", "Current voice routing mode");
+    menuitemowned(menu, "Use Global", "voicechat_mode 0; voicechatmenu", "Send voice to all players");
+    menuitemowned(menu, "Use Team-only", "voicechat_mode 1; voicechatmenu", "Send voice only to teammates");
+
+    defformatstring(bindlabel)("PTT key: %s", bind);
+    menuitemowned(menu, bindlabel, "", "Current push-to-talk binding");
+    menuitemowned(menu, "Bind PTT: Z", "voicechat_bind Z; voicechatmenu", "Use Z as push-to-talk");
+    menuitemowned(menu, "Bind PTT: V", "voicechat_bind V; voicechatmenu", "Use V as push-to-talk");
+    menuitemowned(menu, "Bind PTT: X", "voicechat_bind X; voicechatmenu", "Use X as push-to-talk");
+    menuitemowned(menu, "Bind PTT: CAPSLOCK", "voicechat_bind CAPSLOCK; voicechatmenu", "Use Caps Lock as push-to-talk");
+
+    menuitemowned(menu, testing ? "Stop Test Mic" : "Test Mic (hold PTT)", testing ? "voicechat_testmic 0; voicechatmenu" : "voicechat_testmic 1; voicechatmenu", "Send Opus audio to the server and hear its decoded echo");
+    menuitemowned(menu, "Microphone Devices", "voicechatdevices", "List and select connected microphones");
+    menuitemowned(menu, "Voice Diagnostics", "voicechat_status; voicechat_listmics", "Print voice status and detected microphone devices");
+    showmenu("Voice Chat");
 });
 
 
