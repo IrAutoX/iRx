@@ -173,6 +173,13 @@ jobs:
           EOF
           fi
 
+      - name: Prepare build output directories
+        run: |
+          set -euxo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/bin_win32" "$GITHUB_WORKSPACE/bin_unix"
+          test -d "$GITHUB_WORKSPACE/bin_win32"
+          test -d "$GITHUB_WORKSPACE/bin_unix"
+
       - name: Build client and dedicated server
         env:
           CCACHE_DIR: ${{ github.workspace }}/.ccache
