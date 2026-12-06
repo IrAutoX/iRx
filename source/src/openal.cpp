@@ -2,8 +2,6 @@
 
 #include "cube.h"
 
-#define DR_MP3_IMPLEMENTATION
-#include "dr_mp3.h"
 
 #define DEBUGCOND (audiodebug==1)
 
@@ -267,7 +265,7 @@ bool sbuffer::load(bool trydl)
     alGenBuffers(1, &id);
     if(!ALERR)
     {
-        const char *exts[] = { "", ".wav", ".ogg", ".mp3" };
+        const char *exts[] = { "", ".ogg" };
         string filepath;
         loopi(sizeof(exts)/sizeof(exts[0]))
         {
@@ -275,149 +273,50 @@ bool sbuffer::load(bool trydl)
             stream *f = openfile(path(filepath), "rb");
             if(!f) continue;
 
-            size_t len = strlen(filepath);
-            if(len >= 4 && !strcasecmp(filepath + len - 4, ".mp3"))
+            OggVorbis_File oggfile;
+            if(ov_open_callbacks(f, &oggfile, NULL, 0, oggcallbacks))
             {
-                SDL_RWops *rw = f->rwops();
-                Sint64 fileSize = SDL_RWsize(rw);
-                if(fileSize <= 0 || (uint64_t)fileSize > SIZE_MAX)
-                {
-                    delete f;
-                    continue;
-                }
-
-                unsigned char *mp3data = (unsigned char *)malloc((size_t)fileSize);
-                if(!mp3data)
-                {
-                    delete f;
-                    unload();
-                    return false;
-                }
-
-                size_t bytesRead = SDL_RWread(rw, mp3data, 1, (size_t)fileSize);
                 delete f;
-                if(bytesRead != (size_t)fileSize)
-                {
-                    free(mp3data);
-                    continue;
-                }
-
-                drmp3 decoder;
-                if(!drmp3_init_memory(&decoder, mp3data, bytesRead, NULL))
-                {
-                    free(mp3data);
-                    continue;
-                }
-
-                drmp3_uint64 frameCount = drmp3_get_pcm_frame_count(&decoder);
-                drmp3_uint64 sampleCount = frameCount * decoder.channels;
-                if(!frameCount || !sampleCount || sampleCount > SIZE_MAX / sizeof(drmp3_int16))
-                {
-                    drmp3_uninit(&decoder);
-                    free(mp3data);
-                    continue;
-                }
-
-                drmp3_int16 *pcm = (drmp3_int16 *)malloc((size_t)sampleCount * sizeof(drmp3_int16));
-                if(!pcm)
-                {
-                    drmp3_uninit(&decoder);
-                    free(mp3data);
-                    unload();
-                    return false;
-                }
-
-                drmp3_uint64 framesRead = drmp3_read_pcm_frames_s16(&decoder, frameCount, pcm);
-                if(framesRead)
-                {
-                    ALenum format = decoder.channels == 2 ? AL_FORMAT_STEREO16 : AL_FORMAT_MONO16;
-                    alBufferData(id, format, pcm, (ALsizei)(framesRead * decoder.channels * sizeof(drmp3_int16)), decoder.sampleRate);
-                }
-
-                free(pcm);
-                drmp3_uninit(&decoder);
-                free(mp3data);
-
-                if(!framesRead || ALERR)
-                {
-                    unload();
-                    return false;
-                }
+                continue;
             }
-            else if(len >= 4 && !strcasecmp(filepath + len - 4, ".ogg"))
+
+            vorbis_info *info = ov_info(&oggfile, -1);
+            if(!info || (info->channels != 1 && info->channels != 2) || info->rate <= 0)
             {
-                OggVorbis_File oggfile;
-                if(!ov_open_callbacks(f, &oggfile, NULL, 0, oggcallbacks))
-                {
-                    vorbis_info *info = ov_info(&oggfile, -1);
-
-                    const size_t BUFSIZE = 32*1024;
-                    vector<char> buf;
-                    int bitstream;
-                    long bytes;
-
-                    do
-                    {
-                        char buffer[BUFSIZE];
-                        bytes = ov_read(&oggfile, buffer, BUFSIZE, isbigendian(), 2, 1, &bitstream);
-                        loopi(bytes) buf.add(buffer[i]);
-                    } while(bytes > 0);
-
-                    alBufferData(id, info->channels == 2 ? AL_FORMAT_STEREO16 : AL_FORMAT_MONO16, buf.getbuf(), buf.length(), info->rate);
-                    ov_clear(&oggfile);
-                }
-                else
-                {
-                    delete f;
-                    continue;
-                }
+                ov_clear(&oggfile);
+                unload();
+                return false;
             }
-            else
+
+            const size_t BUFSIZE = 32*1024;
+            vector<char> buf;
+            int bitstream;
+            long bytes;
+            do
             {
-                SDL_AudioSpec wavspec;
-                uint32_t wavlen;
-                uint8_t *wavbuf;
+                char buffer[BUFSIZE];
+                bytes = ov_read(&oggfile, buffer, BUFSIZE, isbigendian(), 2, 1, &bitstream);
+                if(bytes > 0) loopi(bytes) buf.add(buffer[i]);
+            } while(bytes > 0);
 
-                if(!SDL_LoadWAV_RW(f->rwops(), 1, &wavspec, &wavbuf, &wavlen))
-                {
-                    SDL_ClearError();
-                    continue;
-                }
-
-                ALenum format;
-                switch(wavspec.format) // map wav header to openal format
-                {
-                    case AUDIO_U8:
-                    case AUDIO_S8:
-                        format = wavspec.channels==2 ? AL_FORMAT_STEREO8 : AL_FORMAT_MONO8;
-                        break;
-                    case AUDIO_U16:
-                    case AUDIO_S16:
-                        format = wavspec.channels==2 ? AL_FORMAT_STEREO16 : AL_FORMAT_MONO16;
-                        break;
-                    default:
-                        SDL_FreeWAV(wavbuf);
-                        delete f;
-                        unload();
-                        return false;
-                }
-
-                alBufferData(id, format, wavbuf, wavlen, wavspec.freq);
-                SDL_FreeWAV(wavbuf);
-                delete f;
-
-                if(ALERR)
-                {
-                    unload();
-                    return false;
-                };
+            ov_clear(&oggfile);
+            if(buf.empty())
+            {
+                unload();
+                return false;
             }
 
+            alBufferData(id, info->channels == 2 ? AL_FORMAT_STEREO16 : AL_FORMAT_MONO16, buf.getbuf(), buf.length(), info->rate);
+            if(ALERR)
+            {
+                unload();
+                return false;
+            }
             return true;
         }
-        if(trydl) requirepackage(PCK_AUDIO, name); // only try donwloading after trying all extensions
+        if(trydl) requirepackage(PCK_AUDIO, name);
     }
-    unload(); // loading failed
+    unload();
     return false;
 }
 
