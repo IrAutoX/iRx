@@ -136,7 +136,7 @@ CLIENT_PCH= cube.h.gch
 
 ifneq (,$(findstring MINGW,$(PLATFORM)))
 SERVER_INCLUDES= -DSTANDALONE $(INCLUDES)
-SERVER_LIBS= -L../lib -Wl,-Bstatic -lzdll -lenet -lz -Wl,-Bdynamic -lws2_32 -lwinmm
+SERVER_LIBS= -L../lib -L/mingw32/lib -Wl,-Bstatic -lSDL2 -lzdll -lenet -lz -Wl,-Bdynamic -lws2_32 -lwinmm -luser32 -lgdi32 -limm32 -lversion -lole32 -loleaut32 -lsetupapi -luuid -lcfgmgr32 -ldinput8 -ldxguid -lshell32 -ladvapi32
 else
 SERVER_INCLUDES= -DSTANDALONE $(INCLUDES)
 SERVER_LIBS= -L../enet/.libs -lenet -lz -lpthread
@@ -147,6 +147,7 @@ endif
 
 SERVER_OBJS= \
 	crypto-standalone.o \
+	command-standalone.o \
 	log-standalone.o \
 	protocol-standalone.o \
 	serverms-standalone.o \
