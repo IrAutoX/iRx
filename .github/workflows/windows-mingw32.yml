@@ -43,9 +43,35 @@ jobs:
             mingw-w64-i686-crt
             mingw-w64-i686-headers
             mingw-w64-i686-libwinpthread
+            mingw-w64-i686-ccache
             git
             make
             wget
+
+      - name: Restore compiler and dependency caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ github.workspace }}/.ccache
+            source/src/*.o
+            source/src/*.gch
+            source/src/*.gch.tmp
+            source/bin_win32
+            C:/msys64/mingw32/lib/libopus.a
+            C:/msys64/mingw32/lib/libopus.la
+            C:/msys64/mingw32/include/opus
+          key: iRx-mingw32-${{ runner.os }}-${{ hashFiles('source/src/**', 'source/include/**', 'source/lib/**', 'source/src/Makefile', '.github/workflows/windows-mingw32.yml') }}
+          restore-keys: |
+            iRx-mingw32-${{ runner.os }}-
+
+      - name: Configure compiler cache
+        run: |
+          set -euxo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/.ccache"
+          export CCACHE_DIR="$GITHUB_WORKSPACE/.ccache"
+          ccache --set-config=max_size=2G
+          ccache --show-config
+          ccache --zero-stats
 
       - name: Fetch ENet headers
         run: |
@@ -55,6 +81,14 @@ jobs:
           fi
           test -f source/enet/include/enet/enet.h
           test -f source/lib/enet.lib
+
+      - name: Restore missing SDL thread header
+        run: |
+          set -euxo pipefail
+          if [ ! -f source/include/SDL_thread.h ]; then
+            wget -q https://raw.githubusercontent.com/libsdl-org/SDL/release-2.0.12/include/SDL_thread.h -O source/include/SDL_thread.h
+          fi
+          test -s source/include/SDL_thread.h
 
       - name: Verify 32-bit toolchain and dependencies
         run: |
@@ -66,15 +100,18 @@ jobs:
           test -f source/lib/libOpenAL32.a
           test -f source/lib/libvorbisfile.a
 
-      - name: Build static 32-bit Opus
+      - name: Build static 32-bit Opus (cached)
         run: |
           set -euxo pipefail
-          wget -q https://downloads.xiph.org/releases/opus/opus-1.5.2.tar.gz -O /tmp/opus.tar.gz
-          tar -xzf /tmp/opus.tar.gz -C /tmp
-          cd /tmp/opus-1.5.2
-          ./configure --host=i686-w64-mingw32 --prefix=/mingw32 --disable-shared --enable-static --disable-extra-programs --disable-doc
-          make -j"$(nproc)"
-          make install
+          if [ ! -f /mingw32/lib/libopus.a ] || [ ! -f /mingw32/include/opus/opus.h ]; then
+            wget -q https://downloads.xiph.org/releases/opus/opus-1.5.2.tar.gz -O "$RUNNER_TEMP/opus.tar.gz"
+            mkdir -p "$RUNNER_TEMP/opus-src"
+            tar -xzf "$RUNNER_TEMP/opus.tar.gz" -C "$RUNNER_TEMP/opus-src"
+            cd "$RUNNER_TEMP/opus-src/opus-1.5.2"
+            ./configure --host=i686-w64-mingw32 --prefix=/mingw32 --disable-shared --enable-static --disable-extra-programs --disable-doc
+            make -j"$(nproc)"
+            make install
+          fi
           test -f /mingw32/lib/libopus.a
           test -f /mingw32/include/opus/opus.h
 
@@ -107,10 +144,13 @@ jobs:
           fi
 
       - name: Build client and dedicated server
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
         run: |
           set -euxo pipefail
           cd source/src
-          make -j"$(nproc)" CXX=i686-w64-mingw32-g++ client server
+          make -j"$(nproc)" CXX="ccache i686-w64-mingw32-g++" client server
+          ccache --show-stats
 
       - name: Verify executable architecture
         run: |
