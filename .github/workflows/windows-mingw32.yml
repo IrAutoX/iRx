@@ -122,8 +122,6 @@ jobs:
           test -s source/include/vorbis/codec.h
           test -s source/include/jpeglib.h
           test -s source/include/zlib.h
-          test -s /mingw32/include/rnnoise.h
-          test -s /mingw32/lib/librnnoise.a
 
       - name: Verify 32-bit toolchain and dependencies
         run: |
