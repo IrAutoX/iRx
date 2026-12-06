@@ -722,7 +722,7 @@ static void evaluatevoicevote()
     }
 
     int eligible = 0, yes = 0, no = 0;
-    loopv(clients) if(clients[i]->type != ST_EMPTY && clients[i]->isauthed && clients[i]->role != CR_ADMIN && clients[i]->role != CR_OWNER)
+    loopv(clients) if(i != voice_vote_target && clients[i]->type != ST_EMPTY && clients[i]->isauthed && clients[i]->role != CR_ADMIN && clients[i]->role != CR_OWNER)
     {
         eligible++;
         if(voice_vote_choices[i] > 0) yes++;
