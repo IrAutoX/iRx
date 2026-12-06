@@ -606,6 +606,7 @@ static const int msgsizes[] =               // size inclusive message token, 0 f
     SV_MAPIDENT, 3, SV_DEMOCHECKSUM, 0, SV_DEMOSIGNATURE, 0,
     SV_PAUSEMODE, 1,
     SV_GETVITA, 2, SV_VITADATA, 0,
+    SV_VOICE, 0,    
     -1
 };
 
@@ -623,7 +624,7 @@ int msgsizelookup(int msg)
 static const int lastclactions[] =               // actions for afk checking
 {
     SV_TEXT, SV_TEAMTEXT, SV_TEXTME, SV_TEAMTEXTME, SV_TEXTPRIVATE,
-    SV_VOICECOM, SV_VOICECOMTEAM,
+    SV_VOICECOM, SV_VOICECOMTEAM, SV_VOICE,
     SV_SHOOT, SV_EXPLODE, SV_SUICIDE, SV_RELOAD,
     SV_SPAWN,
     SV_SENDMAP, SV_RECVMAP, SV_REMOVEMAP,

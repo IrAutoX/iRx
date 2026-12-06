@@ -3,6 +3,9 @@
 #include "cube.h"
 #include "bot/bot.h"
 #include "discord_presence.h"
+#include "killfeed.h"
+#include "irxvoice.h"
+#include "voicechat.h"
 int nextmode = 0;   // nextmode becomes gamemode after next map load
 VAR(gamemode, 1, 0, 0);
 VARP(modeacronyms, 0, 1, 1);
@@ -699,6 +702,7 @@ void updateworld(int curtime, int lastmillis)        // main game update loop
     if(m_botmode) BotManager.Think();
 
     movelocalplayer();
+    voicechat_update();
     c2sinfo(player1);   // do this last, to reduce the effective frame lag
 }
 
@@ -904,44 +908,80 @@ COMMANDF(burstshots, "si", (char *gun, int *shots)
     }
     else conoutf("invalid gun specified");
 });
-
+#include "damagenumbers.h"
 // damage arriving from the network, monsters, yourself, all ends up here.
 void dodamage(int damage, playerent *pl, playerent *actor, int gun, bool gib, bool local)
 {
     if(pl->state != CS_ALIVE || intermission || ispaused) return;
-    pl->lastpain = lastmillis;
-    playerent *h = player1->isspectating() && player1->followplayercn >= 0 && (player1->spectatemode == SM_FOLLOW1ST || player1->spectatemode == SM_FOLLOW3RD || player1->spectatemode == SM_FOLLOW3RD_TRANSPARENT) ? getclient(player1->followplayercn) : NULL;
-    if(!h) h = player1;
-    exechook(HOOK_SP, "onHit", "%d %d %d %d %d", actor->clientnum, pl->clientnum, damage, gun, gib ? 1 : 0);
 
-    if(actor==h && pl!=actor)
+    pl->lastpain = lastmillis;
+
+    playerent *h = player1->isspectating() &&
+        player1->followplayercn >= 0 &&
+        (player1->spectatemode == SM_FOLLOW1ST ||
+         player1->spectatemode == SM_FOLLOW3RD ||
+         player1->spectatemode == SM_FOLLOW3RD_TRANSPARENT)
+        ? getclient(player1->followplayercn)
+        : NULL;
+
+    if(!h) h = player1;
+
+    exechook(
+        HOOK_SP,
+        "onHit",
+        "%d %d %d %d %d",
+        actor->clientnum,
+        pl->clientnum,
+        damage,
+        gun,
+        gib ? 1 : 0
+    );
+
+    if(actor == h && pl != actor)
     {
-        if( (hitsound == 1 || (hitsound && h != player1) ) && lasthit != lastmillis) audiomgr.playsound(S_HITSOUND, SP_HIGHEST);
+        if((hitsound == 1 || (hitsound && h != player1)) && lasthit != lastmillis)
+            audiomgr.playsound(S_HITSOUND, SP_HIGHEST);
+
         lasthit = lastmillis;
     }
 
-    if (pl != player1)
+    if(pl != player1)
     {
         damageeffect(damage, pl);
-        audiomgr.playsound(S_PAIN1+rnd(5), pl);
+        audiomgr.playsound(S_PAIN1 + rnd(5), pl);
     }
 
-    if(local) damage = pl->dodamage(damage, gun);
-    else if(actor==player1) return;
+    if(local)
+        damage = pl->dodamage(damage, gun);
+    else if(actor == player1)
+        return;
+
+    if(actor == h && pl != actor && damage > 0)
+        damage_numbers_add(pl, damage, gun == GUN_SNIPER && gib);
 
     if(pl == h)
     {
-        if(pl != actor) updatedmgindicator(pl, actor->o);
+        if(pl != actor)
+            updatedmgindicator(pl, actor->o);
+
         damageblend(damage, pl);
         pl->damageroll(damage);
     }
 
-
-    if(pl->health<=0) { if(local) dokill(pl, actor, gib, gun >= 0 ? gun : actor->weaponsel->type); }
-    else if(pl==player1) audiomgr.playsound(S_PAIN6, SP_HIGH);
-    else audiomgr.playsound(S_PAIN1+rnd(5), pl);
+    if(pl->health <= 0)
+    {
+        if(local)
+            dokill(pl, actor, gib, gun >= 0 ? gun : actor->weaponsel->type);
+    }
+    else if(pl == player1)
+    {
+        audiomgr.playsound(S_PAIN6, SP_HIGH);
+    }
+    else
+    {
+        audiomgr.playsound(S_PAIN1 + rnd(5), pl);
+    }
 }
-
 
 void dokill(playerent *pl, playerent *act, bool gib, int gun)
 {
@@ -1019,6 +1059,13 @@ void dokill(playerent *pl, playerent *act, bool gib, int gun)
         if(pl==player1) outf("\f2you were %s by %s", death, aname);
         else outf("\f2%s %s %s", aname, death, pname);
     }
+
+    killfeed_add(
+        aname,
+        pname,
+        gun,
+        gib && pl != act
+    );
 
     if(pl == act || isteam(pl->team, act->team))
     {
@@ -1125,13 +1172,13 @@ playerent *getclient(int cn)   // ensure valid entity
     if(cn == player1->clientnum) return player1;
     return players.inrange(cn) ? players[cn] : NULL;
 }
-
 void initclient()
 {
     newname("unarmed");
     player1->team = TEAM_SPECT;
-}
 
+    voicechat_init();
+}
 entity flagdummies[2] = // in case the map does not provide flags
 {
     entity(-1, -1, -1, CTF_FLAG, 0, 0, 0, 0),

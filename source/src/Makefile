@@ -104,6 +104,9 @@ CLIENT_OBJS= \
 	stream.o \
 	texture.o \
 	IrAutoXSDK.o \
+	killfeed.o \
+	damagenumbers.o \
+	voicechat.o \
 	discord_presence.o \
 	discord/discord_rpc.o \
 	discord/discord_register.o \

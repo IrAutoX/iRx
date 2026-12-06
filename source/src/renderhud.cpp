@@ -1,7 +1,9 @@
 // renderhud.cpp: HUD rendering
 
 #include "cube.h"
-
+#include "killfeed.h"
+#include "damagenumbers.h"
+#include "voicechat.h"
 void drawicon(Texture *tex, float x, float y, float s, int col, int row, float ts)
 {
     if(tex && tex->xs == tex->ys) quad(tex->id, x, y, s, ts*col, ts*row, ts);
@@ -1010,7 +1012,7 @@ void gl_drawhud(int w, int h, int curfps, int nquads, int curvert, bool underwat
     draw_textf("!TEST BUILD!", tbMSGleft, tbMSGtop);
     / * */
 
-    if(showspeed && !menu)
+     if(showspeed && !menu)
     {
         glLoadIdentity();
         glPushMatrix();
@@ -1024,19 +1026,26 @@ void gl_drawhud(int w, int h, int curfps, int nquads, int curvert, bool underwat
     {
         glLoadIdentity();
         glOrtho(0, VIRTW*2, VIRTH*2, 0, -1, 1);
+
         int virtposx = (VIRTW*2)/40;
         int virtposy = (VIRTH*2)/10;
+
         const char *specttext = "GHOST";
+
         if(player1->team == TEAM_SPECT) specttext = "GHOST";
         else if(player1->team == TEAM_CLA_SPECT) specttext = "[CLA]";
         else if(player1->team == TEAM_RVSF_SPECT) specttext = "[RVSF]";
+
         draw_text(specttext, virtposx, virtposy*7);
 
         extern bool smoverviewflyforbidden();
+
         int lastvalid = smoverviewflyforbidden() ? SM_FLY : SM_OVERVIEW;
-        int smprev = player1->spectatemode > SM_FOLLOW1ST ? (player1->spectatemode - 1) : lastvalid;
-        int smnext = player1->spectatemode < lastvalid ? (player1->spectatemode + 1) : SM_FOLLOW1ST;
-        int gtoffx = 250; // static offset /hoping/ to be longer than the longest(!font?) specttext
+        int smprev = player1->spectatemode > SM_FOLLOW1ST ? player1->spectatemode - 1 : lastvalid;
+        int smnext = player1->spectatemode < lastvalid ? player1->spectatemode + 1 : SM_FOLLOW1ST;
+
+        int gtoffx = 250;
+
         draw_textf("\fZ%s", virtposx + gtoffx, virtposy*7 - FONTH, ghoststrings[smprev]);
         draw_textf("\fY%s", virtposx + gtoffx, virtposy*7, ghoststrings[player1->spectatemode]);
         draw_textf("\fZ%s", virtposx + gtoffx, virtposy*7 + FONTH, ghoststrings[smnext]);
@@ -1056,17 +1065,29 @@ void gl_drawhud(int w, int h, int curfps, int nquads, int curvert, bool underwat
         if(p->state == CS_ALIVE && !hidehudequipment)
         {
             pushfont("huddigits");
+
             draw_textf("%d", HUDPOS_HEALTH + HUDPOS_NUMBERSPACING, 823, p->health);
-            if(p->armour) draw_textf("%d", HUDPOS_ARMOUR + HUDPOS_NUMBERSPACING, 823, p->armour);
+
+            if(p->armour)
+                draw_textf("%d", HUDPOS_ARMOUR + HUDPOS_NUMBERSPACING, 823, p->armour);
+
             if(p->weaponsel && valid_weapon(p->weaponsel->type))
             {
                 glMatrixMode(GL_MODELVIEW);
-                if (p->weaponsel->type!=GUN_GRENADE) p->weaponsel->renderstats();
-                else if (p->prevweaponsel->type==GUN_AKIMBO || p->prevweaponsel->type==GUN_PISTOL) p->weapons[p->akimbo ? GUN_AKIMBO : GUN_PISTOL]->renderstats();
-                else p->weapons[getprevweaponsel(p)]->renderstats();
-                if(p->mag[GUN_GRENADE]) p->weapons[GUN_GRENADE]->renderstats();
+
+                if(p->weaponsel->type != GUN_GRENADE)
+                    p->weaponsel->renderstats();
+                else if(p->prevweaponsel->type == GUN_AKIMBO || p->prevweaponsel->type == GUN_PISTOL)
+                    p->weapons[p->akimbo ? GUN_AKIMBO : GUN_PISTOL]->renderstats();
+                else
+                    p->weapons[getprevweaponsel(p)]->renderstats();
+
+                if(p->mag[GUN_GRENADE])
+                    p->weapons[GUN_GRENADE]->renderstats();
+
                 glMatrixMode(GL_PROJECTION);
             }
+
             popfont();
         }
 
@@ -1074,104 +1095,219 @@ void gl_drawhud(int w, int h, int curfps, int nquads, int curvert, bool underwat
         {
             glLoadIdentity();
             glOrtho(0, VIRTW, VIRTH, 0, -1, 1);
+
             glColor4f(1.0f, 1.0f, 1.0f, 0.2f);
             turn_on_transparency(255);
-            int scores[4], offs = m_flags_ ? 0 : 2;
+
+            int scores[4];
+            int offs = m_flags_ ? 0 : 2;
+
             calcteamscores(scores);
+
             const char *cc = scores[offs] > 99 || scores[offs + 1] > 99 ? "31" : "55";
 
-            if(!offs || scores[2] || scores[3]) loopi(2) // flag state or frag-counter
-            {
-                bool inbase = flaginfos[i].state == CTFF_INBASE || offs;
-                drawctficon(i*120+VIRTW/4.0f*3.0f, 1650, 120, i + (inbase || flagscorehudtransparency == 2 ? 0 : 2), offs / 2, 1/4.0f, inbase || !flagscorehudtransparency ? 255 : 100);
-                if(m_teammode)
+            if(!offs || scores[2] || scores[3])
+                loopi(2)
                 {
-                    defformatstring(count)("\f%c%d", cc[i], scores[i + offs]);
-                    int countwidth = text_width(count);
-                    draw_text(count, i * 120 + VIRTW / 4.0f * 3.0f + (countwidth > 114 ? (i ? 3 : (120 - countwidth - 3)) : (60 - countwidth / 2)), 1590);
+                    bool inbase = flaginfos[i].state == CTFF_INBASE || offs;
+
+                    drawctficon(
+                        i * 120 + VIRTW / 4.0f * 3.0f,
+                        1650,
+                        120,
+                        i + (inbase || flagscorehudtransparency == 2 ? 0 : 2),
+                        offs / 2,
+                        1 / 4.0f,
+                        inbase || !flagscorehudtransparency ? 255 : 100
+                    );
+
+                    if(m_teammode)
+                    {
+                        defformatstring(count)("\f%c%d", cc[i], scores[i + offs]);
+
+                        int countwidth = text_width(count);
+
+                        draw_text(
+                            count,
+                            i * 120 + VIRTW / 4.0f * 3.0f +
+                            (countwidth > 114 ? (i ? 3 : (120 - countwidth - 3)) : (60 - countwidth / 2)),
+                            1590
+                        );
+                    }
                 }
-            }
+
             if(!offs)
             {
-                // big flag-stolen icon
                 int ft = 0;
-                if((flaginfos[0].state==CTFF_STOLEN && flaginfos[0].actor == p && flaginfos[0].ack) ||
-                   (flaginfos[1].state==CTFF_STOLEN && flaginfos[1].actor == p && flaginfos[1].ack && ++ft))
+
+                if(
+                    (flaginfos[0].state == CTFF_STOLEN && flaginfos[0].actor == p && flaginfos[0].ack) ||
+                    (flaginfos[1].state == CTFF_STOLEN && flaginfos[1].actor == p && flaginfos[1].ack && ++ft)
+                )
                 {
-                    drawctficon(VIRTW-225-10, VIRTH*5/8, 225, ft, 1, 1/2.0f, (sinf(lastmillis/100.0f)+1.0f) *128);
+                    drawctficon(
+                        VIRTW - 225 - 10,
+                        VIRTH * 5 / 8,
+                        225,
+                        ft,
+                        1,
+                        1 / 2.0f,
+                        (sinf(lastmillis / 100.0f) + 1.0f) * 128
+                    );
                 }
             }
         }
     }
 
-    if(!hidehudmsgs) hudmsgs.render();
+    if(!hidehudmsgs)
+        hudmsgs.render();
 
     glLoadIdentity();
     glOrtho(0, VIRTW, VIRTH, 0, -1, 1);
-    if(m_flags_ && player1->spectatemode==SM_OVERVIEW && overviewflags==2)
+
+    if(m_flags_ && player1->spectatemode == SM_OVERVIEW && overviewflags == 2)
     {
-        float iconsize = radarentsize/0.2f;
-        vec coordtrans = vec(VIRTW/(1.0f*clmapdims.xspan+4), VIRTH/(1.0f*clmapdims.yspan+4), 1); // compare orthd for SM_OVERVIEW in setperspective()
-        vec coordcenter = vec(clmapdims.x1+clmapdims.xspan/2,clmapdims.y1+clmapdims.yspan/2,0);
-        bool axisxoff = clmapdims.xspan < clmapdims.yspan; // the axis of the not-gdim coordspan needs fixing
-        float axisscale = (1000.0f / (axisxoff ? (clmapdims.yspan/(1.0f*clmapdims.xspan)) : (clmapdims.xspan/(1.0f*clmapdims.yspan))))/1000.0f; // not used if !axisdiff
+        float iconsize = radarentsize / 0.2f;
+
+        vec coordtrans = vec(
+            VIRTW / (1.0f * clmapdims.xspan + 4),
+            VIRTH / (1.0f * clmapdims.yspan + 4),
+            1
+        );
+
+        vec coordcenter = vec(
+            clmapdims.x1 + clmapdims.xspan / 2,
+            clmapdims.y1 + clmapdims.yspan / 2,
+            0
+        );
+
+        bool axisxoff = clmapdims.xspan < clmapdims.yspan;
+
+        float axisscale =
+            (1000.0f /
+            (axisxoff ?
+            (clmapdims.yspan / (1.0f * clmapdims.xspan)) :
+            (clmapdims.xspan / (1.0f * clmapdims.yspan)))) / 1000.0f;
+
         if(axisxoff)
-        {
             coordtrans.x *= axisscale;
-        }else{
+        else
             coordtrans.y *= axisscale;
-        }
-        glColor4f(1.0f, 1.0f, 1.0f, (sinf(lastmillis / 100.0f) + 1.0f) / 2.0f);
+
+        glColor4f(
+            1.0f,
+            1.0f,
+            1.0f,
+            (sinf(lastmillis / 100.0f) + 1.0f) / 2.0f
+        );
+
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        loopi(2) // flag items
+
+        loopi(2)
         {
             flaginfo &f = flaginfos[i];
             entity *e = f.flagent;
-            bool hasflagent = e && e->x != -1 && e->y != -1; // no base for flagentitydummies (HTF on maps without bases)
+
+            bool hasflagent = e && e->x != -1 && e->y != -1;
+
             if(hasflagent)
             {
-                vec pos = vec((e->x-coordcenter.x)*coordtrans.x, (e->y-coordcenter.y)*coordtrans.y, 0);
-                drawradarent(pos.x+VIRTW/2, pos.y+VIRTH/2, 0, m_ktf ? 2 : f.team, 3, iconsize, false); // draw bases
+                vec pos = vec(
+                    (e->x - coordcenter.x) * coordtrans.x,
+                    (e->y - coordcenter.y) * coordtrans.y,
+                    0
+                );
+
+                drawradarent(
+                    pos.x + VIRTW / 2,
+                    pos.y + VIRTH / 2,
+                    0,
+                    m_ktf ? 2 : f.team,
+                    3,
+                    iconsize,
+                    false
+                );
             }
-            if((f.state == CTFF_INBASE && hasflagent) || f.state == CTFF_DROPPED)
+
+            if(
+                (f.state == CTFF_INBASE && hasflagent) ||
+                f.state == CTFF_DROPPED
+            )
             {
-                vec cpos = vec((f.pos.x-coordcenter.x)*coordtrans.x, (f.pos.y-coordcenter.y)*coordtrans.y, f.pos.z);
-                float flgoff=fabs(radarentsize*2.1f);
-                drawradarent(cpos.x+flgoff+VIRTW/2, cpos.y-flgoff+VIRTH/2, 0, 3, m_ktf ? 2 : f.team, iconsize, false); // draw on entity pos or whereever dropped
+                vec cpos = vec(
+                    (f.pos.x - coordcenter.x) * coordtrans.x,
+                    (f.pos.y - coordcenter.y) * coordtrans.y,
+                    f.pos.z
+                );
+
+                float flgoff = fabs(radarentsize * 2.1f);
+
+                drawradarent(
+                    cpos.x + flgoff + VIRTW / 2,
+                    cpos.y - flgoff + VIRTH / 2,
+                    0,
+                    3,
+                    m_ktf ? 2 : f.team,
+                    iconsize,
+                    false
+                );
             }
+
             if(f.state == CTFF_STOLEN)
             {
-                float d2c = 1.6f * radarentsize/16.0f;
+                float d2c = 1.6f * radarentsize / 16.0f;
                 vec apos(d2c, -d2c, 0);
+
                 if(f.actor)
                 {
                     apos.add(f.actor->o).sub(coordcenter);
+
                     bool tm = i != team_base(player1->team);
-                    if(m_htf) tm = !tm;
-                    else if(m_ktf) tm = true;
+
+                    if(m_htf)
+                        tm = !tm;
+                    else if(m_ktf)
+                        tm = true;
+
                     if(tm)
                     {
                         apos.x *= coordtrans.x;
                         apos.y *= coordtrans.y;
-                        drawradarent(apos.x+VIRTW/2, apos.y+VIRTH/2, 0, 3, m_ktf ? 2 : f.team, iconsize, true); // draw near flag thief
+
+                        drawradarent(
+                            apos.x + VIRTW / 2,
+                            apos.y + VIRTH / 2,
+                            0,
+                            3,
+                            m_ktf ? 2 : f.team,
+                            iconsize,
+                            true
+                        );
                     }
                 }
             }
         }
     }
-    if(command)
-    {
-        glEnable(GL_BLEND);
-        rendercommand(HUDPOS_X_BOTTOMLEFT, HUDPOS_Y_BOTTOMLEFT, VIRTW - FONTH);
-    }
 
-    glDisable(GL_BLEND);
-    glDisable(GL_TEXTURE_2D);
-    glEnable(GL_DEPTH_TEST);
-
-    glMatrixMode(GL_MODELVIEW);
+if(command)
+{
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    rendercommand(HUDPOS_X_BOTTOMLEFT, HUDPOS_Y_BOTTOMLEFT, VIRTW - FONTH);
 }
 
+voicechat_render();
+damage_numbers_render();
+killfeed_render();
+
+glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+glDisable(GL_SCISSOR_TEST);
+glDisable(GL_BLEND);
+glDisable(GL_TEXTURE_2D);
+glEnable(GL_DEPTH_TEST);
+
+glMatrixMode(GL_MODELVIEW);}
 
 Texture *startscreen = NULL;
 
@@ -1281,4 +1417,168 @@ void show_out_of_renderloop_progress(float bar1, const char *text1, float bar2, 
 
     glEnable(GL_DEPTH_TEST);
     SDL_GL_SwapWindow(screen);
+}
+
+
+#include "cube.h"
+#include "voicechat.h"
+
+static Texture *voicechattex = NULL;
+
+static void vtext(const char *s, int x, int y, float scale, int r, int g, int b, int a)
+{
+    glPushMatrix();
+    glTranslatef(float(x), float(y), 0);
+    glScalef(scale, scale, 1);
+    draw_text(s, 0, 0, r, g, b, a);
+    glPopMatrix();
+}
+
+static void voice_box(const char *name, int x, int y, bool active)
+{
+    const int boxw = 245;
+    const int boxh = 66;
+    const int icon = 52;
+
+    glDisable(GL_TEXTURE_2D);
+
+    glColor4f(0.008f, 0.01f, 0.016f, 0.92f);
+
+    glBegin(GL_QUADS);
+    glVertex2f(x, y);
+    glVertex2f(x + boxw, y);
+    glVertex2f(x + boxw, y + boxh);
+    glVertex2f(x, y + boxh);
+    glEnd();
+
+    glColor4f(1.0f, 1.0f, 1.0f, 0.22f);
+
+    glBegin(GL_LINE_LOOP);
+    glVertex2f(x, y);
+    glVertex2f(x + boxw, y);
+    glVertex2f(x + boxw, y + boxh);
+    glVertex2f(x, y + boxh);
+    glEnd();
+
+    glEnable(GL_TEXTURE_2D);
+
+    glColor4f(1, 1, 1, 1);
+    glBindTexture(GL_TEXTURE_2D, voicechattex->id);
+
+    glBegin(GL_QUADS);
+
+    glTexCoord2f(0, 0);
+    glVertex2f(x + 8, y + 7);
+
+    glTexCoord2f(1, 0);
+    glVertex2f(x + 8 + icon, y + 7);
+
+    glTexCoord2f(1, 1);
+    glVertex2f(x + 8 + icon, y + 7 + icon);
+
+    glTexCoord2f(0, 1);
+    glVertex2f(x + 8, y + 7 + icon);
+
+    glEnd();
+
+    if(active)
+        vtext(name, x + 72, y + 35, 0.40f, 255, 210, 35, 255);
+    else
+        vtext(name, x + 72, y + 35, 0.40f, 255, 255, 255, 255);
+}
+
+void voicechat_render()
+{
+    if(menuvisible())
+        return;
+
+    if(!voicechattex)
+        voicechattex = textureload("packages/misc/voice.png", 3);
+
+    if(!voicechattex || !player1)
+        return;
+
+    const int local_active = voicechat_is_ptt() && voicechat_is_speaking();
+
+    int speakers[256];
+    int speaker_count = 0;
+
+    if(voicechat_is_ptt())
+        speakers[speaker_count++] = player1->clientnum;
+
+    loopi(256)
+    {
+        if(i == player1->clientnum)
+            continue;
+
+        if(voicechat_is_remote_speaking(i))
+            speakers[speaker_count++] = i;
+    }
+
+    if(speaker_count <= 0)
+        return;
+
+    glMatrixMode(GL_PROJECTION);
+    glPushMatrix();
+    glLoadIdentity();
+    glOrtho(0, VIRTW, VIRTH, 0, -1, 1);
+
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();
+    glLoadIdentity();
+
+    glDisable(GL_DEPTH_TEST);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+    pushfont("default");
+
+    const int x = (VIRTW / 2) - 450;
+    const int y = VIRTH - 105;
+    const int spacing = 74;
+
+    for(int i = 0; i < speaker_count; ++i)
+    {
+        const int cn = speakers[i];
+        const int box_y = y - ((speaker_count - 1 - i) * spacing);
+
+        if(cn == player1->clientnum)
+        {
+            voice_box(
+                player1->name,
+                x,
+                box_y,
+                local_active
+            );
+        }
+        else
+        {
+            playerent *d = getclient(cn);
+
+            if(!d)
+                continue;
+
+            voice_box(
+                d->name,
+                x,
+                box_y,
+                true
+            );
+        }
+    }
+
+    popfont();
+
+    glColor4f(1, 1, 1, 1);
+    glDisable(GL_BLEND);
+    glDisable(GL_TEXTURE_2D);
+    glEnable(GL_DEPTH_TEST);
+
+    glMatrixMode(GL_MODELVIEW);
+    glPopMatrix();
+
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+
+    glMatrixMode(GL_MODELVIEW);
 }

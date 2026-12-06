@@ -15,6 +15,10 @@
 #define KEEPALIVE_TIME (65*60*1000)
 #define SERVER_LIMIT (10*1024)
 
+int stringsort(const char **a, const char **b)
+{
+    return strcmp(*a, *b);
+}
 FILE *logfile = NULL;
 
 // for AUTH:

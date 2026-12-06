@@ -2,6 +2,10 @@
 // SIKOUT OF MY CODES
 #include "cube.h"
 #include "bot/bot.h"
+#include "voicechat.h"
+
+#define VOICE_PACKET_MAGIC 0x49525643
+#define VOICE_MAX_FRAME 4096
 VAR(connected, 1, 0, 0);
 
 ENetHost *clienthost = NULL;
@@ -546,17 +550,61 @@ void gets2c()           // get updates from the server
             if(editmode) toggleedit(true);
             break;
 
-        case ENET_EVENT_TYPE_RECEIVE:
-        {
-            extern packetqueue pktlogger;
-            pktlogger.queue(event.packet);
+case ENET_EVENT_TYPE_RECEIVE:
+{
+    extern packetqueue pktlogger;
+    pktlogger.queue(event.packet);
 
-            if(discmillis) conoutf("Dar Hal Talash Baray Disconnect...");
-            else servertoclient(event.channelID, event.packet->data, (int)event.packet->dataLength);
-            // destroyed in logger
-            //enet_packet_destroy(event.packet);
-            break;
+    bool is_voice = false;
+
+    if(event.channelID == 1 && event.packet->dataLength >= 8)
+    {
+        const uchar *data = (const uchar *)event.packet->data;
+
+        int magic =
+            (int(data[0]) << 24) |
+            (int(data[1]) << 16) |
+            (int(data[2]) << 8) |
+            int(data[3]);
+
+        if(magic == VOICE_PACKET_MAGIC)
+        {
+            int sender = int(data[4]) | (int(data[5]) << 8);
+            int len = int(data[6]) | (int(data[7]) << 8);
+
+            if(sender >= 0 &&
+               sender < 256 &&
+               sender != getclientnum() &&
+               len > 0 &&
+               len <= VOICE_MAX_FRAME &&
+               len % 2 == 0 &&
+               event.packet->dataLength == 8 + len)
+            {
+                voicechat_receive(
+                    sender,
+                    data + 8,
+                    len
+                );
+
+                is_voice = true;
+            }
         }
+    }
+
+    if(!is_voice)
+    {
+        if(discmillis)
+            conoutf("Dar Hal Talash Baray Disconnect...");
+        else
+            servertoclient(
+                event.channelID,
+                event.packet->data,
+                (int)event.packet->dataLength
+            );
+    }
+
+    break;
+}
 
         case ENET_EVENT_TYPE_DISCONNECT:
         {

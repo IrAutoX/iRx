@@ -602,6 +602,51 @@ void changematchteamsize(int newteamsize)
     }
 }
 
+#define VOICE_PACKET_MAGIC 0x49525643
+#define VOICE_MAX_FRAME 4096
+
+static void sendvoicepacket(int sender, const uchar *data, int len)
+{
+    if(!valid_client(sender) || len <= 0 || len > VOICE_MAX_FRAME)
+        return;
+
+    uchar packetdata[8 + VOICE_MAX_FRAME];
+
+    packetdata[0] = (VOICE_PACKET_MAGIC >> 24) & 0xFF;
+    packetdata[1] = (VOICE_PACKET_MAGIC >> 16) & 0xFF;
+    packetdata[2] = (VOICE_PACKET_MAGIC >> 8) & 0xFF;
+    packetdata[3] = VOICE_PACKET_MAGIC & 0xFF;
+
+    packetdata[4] = sender & 0xFF;
+    packetdata[5] = (sender >> 8) & 0xFF;
+
+    packetdata[6] = len & 0xFF;
+    packetdata[7] = (len >> 8) & 0xFF;
+
+    memcpy(packetdata + 8, data, len);
+
+    ENetPacket *packet = enet_packet_create(
+        packetdata,
+        8 + len,
+        0
+    );
+
+    if(!packet)
+        return;
+
+    loopv(clients)
+    {
+        if(i == sender) continue;
+        if(clients[i]->type != ST_TCPIP) continue;
+        if(!clients[i]->isauthed) continue;
+
+        sendpacket(i, 1, packet);
+    }
+
+    if(!packet->referenceCount)
+        enet_packet_destroy(packet);
+}
+
 void changemastermode(int newmode)
 {
     if(sg->mastermode != newmode)
@@ -3140,6 +3185,31 @@ void process(ENetPacket *packet, int sender, int chan)
     ucharbuf p(packet->data, packet->dataLength);
     char text[MAXTRANS];
     client *cl = sender>=0 ? clients[sender] : NULL;
+    if(cl && cl->isauthed && chan == 1 && packet->dataLength >= 8)
+{
+    const uchar *data = (const uchar *)packet->data;
+
+    int magic =
+        (int(data[0]) << 24) |
+        (int(data[1]) << 16) |
+        (int(data[2]) << 8) |
+        int(data[3]);
+
+    if(magic == VOICE_PACKET_MAGIC)
+    {
+        int voice_sender = int(data[4]) | (int(data[5]) << 8);
+        int voice_len = int(data[6]) | (int(data[7]) << 8);
+
+        if(voice_sender != sender ||
+           voice_len <= 0 ||
+           voice_len > VOICE_MAX_FRAME ||
+           packet->dataLength != 8 + voice_len)
+            return;
+
+        sendvoicepacket(sender, data + 8, voice_len);
+        return;
+    }
+}
     pwddetail pd;
     int type;
 
