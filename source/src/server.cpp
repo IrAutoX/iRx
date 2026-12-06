@@ -752,16 +752,16 @@ static void evaluatevoicevote()
 static bool parsevoiceclient(const char *text, const char *prefix, int &target)
 {
     const size_t n = strlen(prefix);
-    if(strncmp(text, prefix, n) || (text[n] != ' ' && text[n] != '\\t')) return false;
+    if(strncmp(text, prefix, n) || (text[n] != ' ' && text[n] != '\t')) return false;
     const char *p = text + n;
-    while(*p == ' ' || *p == '\\t') ++p;
+    while(*p == ' ' || *p == '\t') ++p;
     if(!*p) return false;
     size_t len = strlen(p);
-    while(len && (p[len-1] == ' ' || p[len-1] == '\\t')) --len;
+    while(len && (p[len-1] == ' ' || p[len-1] == '\t')) --len;
     if(!len || len >= MAXSTRLEN) { target = -1; return true; }
     string name;
     memcpy(name, p, len);
-    name[len] = '\\0';
+    name[len] = '\0';
     target = -1;
     loopv(clients)
     {
