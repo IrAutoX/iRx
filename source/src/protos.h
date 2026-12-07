@@ -800,6 +800,7 @@ extern vec getradarpos();
 enum
 {
     PT_PART = 0,
+    PT_SMOKE,
     PT_FIREBALL,
     PT_SHOTLINE,
     PT_DECAL,
@@ -834,6 +835,7 @@ enum
     PART_ECARROT,
     PART_ELADDER,
     PART_EFLAG,
+    PART_WATERSPRAY,
     MAXPARTYPES
 };
 
@@ -843,6 +845,7 @@ extern void particle_flash(int type, float scale, float angle, const vec &p);
 extern void particle_splash(int type, int num, int fade, const vec &p);
 extern void particle_cube(int type, int num, int fade, int x, int y);
 extern void particle_trail(int type, int fade, const vec &from, const vec &to);
+extern void particle_water_splash(const vec &from, const vec &to);
 extern void particle_emit(int type, int *args, int basetime, int seed, const vec &p);
 extern void particle_fireball(int type, const vec &o);
 extern void addshotline(dynent *d, const vec &from, const vec &to);
