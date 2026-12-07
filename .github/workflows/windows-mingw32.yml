@@ -6,6 +6,7 @@ on:
     paths:
       - "source/**"
       - ".github/workflows/windows-mingw32.yml"
+      - ".github/workflows/linux-server.yml"
   pull_request:
     paths:
       - "source/**"
