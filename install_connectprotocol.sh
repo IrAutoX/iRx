@@ -30,7 +30,7 @@ cat > "${LAUNCHERPATH}"${LAUNCHERFILE} << EOF
 Type=Application
 Name=$LAUNCHERTITLE
 StartupNotify=false
-Exec=$IRX_DIR/$IRX_EXEC %u
+Exec=/bin/sh "$IRX_DIR/$IRX_EXEC" %u
 MimeType=x-scheme-handler/irx;
 EOF
 
