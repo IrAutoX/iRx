@@ -1,4 +1,4 @@
-// wizard to start an AssaultCube server and storing the configuration
+// iRx dedicated server setup wizard
 
 #include "cube.h"
 
@@ -126,7 +126,7 @@ int wizardmain(int argc, char **argv)
     {
         if(!wsdisplayname[0]) copystring(wsdisplayname, wsname);
 
-        printf("Installing the AC Server as windows service ... "); fflush(stdout);
+        printf("Installing the iRx Server as a Windows service ... "); fflush(stdout);
 
         vector<char> path;
         databuf<char> cwd = path.reserve(MAX_PATH);
@@ -172,14 +172,14 @@ int wizardmain(int argc, char **argv)
         }
 
         printf("Done\n\n");
-        printf("Note: You can now manage your AC server using services.msc and sc.exe\n\n");
+        printf("Note: You can now manage your iRx Server using services.msc and sc.exe\n\n");
     }
 
 #endif
 
     printf("Please press ENTER now to start your server...\n");
     fgetc(stdin);
-    printf("Starting the AC server ...\n");
+    printf("Starting the iRx Server ...\n");
     argstr.insert(0, relpath, strlen(relpath));
     system(argstr.getbuf());
 
