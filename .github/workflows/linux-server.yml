@@ -46,27 +46,33 @@ jobs:
       - name: Restore compiler cache
         uses: actions/cache@v4
         with:
-          path: ~/.cache/ccache
+          path: .ccache
           key: irx-linux-server-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('source/src/**', 'source/enet/**', 'source/src/Makefile', '.github/workflows/linux-server.yml') }}
           restore-keys: |
             irx-linux-server-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Configure compiler cache
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
         run: |
           set -euxo pipefail
           ccache --set-config=max_size=2G
           ccache --zero-stats
           ccache --show-config
 
-      - name: Fetch ENet source
+      - name: Fetch and prepare ENet source
         run: |
           set -euxo pipefail
           if [ ! -f source/enet/configure ] && [ ! -f source/enet/Makefile ]; then
             rm -rf source/enet
             git clone --depth 1 https://github.com/lsalzman/enet.git source/enet
           fi
-          test -f source/enet/configure
-          test -f source/enet/include/enet/enet.h
+          test -s source/enet/configure.ac
+          test -s source/enet/Makefile.am
+          test -s source/enet/include/enet/enet.h
+          cd source/enet
+          autoreconf -fi
+          test -x configure
 
       - name: Build Linux dedicated server only
         env:
