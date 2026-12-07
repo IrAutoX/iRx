@@ -202,8 +202,8 @@ $(filter-out $(SERVER_OBJS),$(MASTER_OBJS)): CXXFLAGS += $(SERVER_INCLUDES)
 
 ifneq (,$(findstring MINGW,$(PLATFORM)))
 client: $(CLIENT_OBJS)
-	$(WINDRES) -I ../vcpp -i ../vcpp/irx.rc -J rc -o ../vcpp/assaultcube.res -O coff
-	$(CXX) $(CXXFLAGS) -Wl,-Map=../../bin_win32/iRx_Client.map -o ../../bin_win32/iRx_Client.exe ../vcpp/assaultcube.res $(CLIENT_OBJS) $(CLIENT_LIBS)
+	$(WINDRES) -I ../vcpp -i ../vcpp/irx.rc -J rc -o ../vcpp/irx.res -O coff
+	$(CXX) $(CXXFLAGS) -Wl,-Map=../../bin_win32/iRx_Client.map -o ../../bin_win32/iRx_Client.exe ../vcpp/irx.res $(CLIENT_OBJS) $(CLIENT_LIBS)
 
 server: $(SERVER_OBJS)
 	$(CXX) $(CXXFLAGS) -Wl,-Map=../../bin_win32/iRx_Server.map -o ../../bin_win32/iRx_Server.exe $(SERVER_OBJS) $(SERVER_LIBS)
