@@ -179,7 +179,7 @@ clean-enet: ../enet/Makefile
 	$(MAKE) -C ../enet/ clean
 
 clean:
-	-$(RM) $(CLIENT_PCH) $(CLIENT_OBJS) $(SERVER_OBJS) $(MASTER_OBJS) ac_client iRxS_Server ac_master
+	-$(RM) $(CLIENT_PCH) $(CLIENT_OBJS) $(SERVER_OBJS) $(MASTER_OBJS) iRx_Client iRxS_Server iRx_Master
 
 mrproper: clean ../enet/Makefile
 	$(MAKE) -C ../enet/ distclean
@@ -209,23 +209,23 @@ server: $(SERVER_OBJS)
 	$(CXX) $(CXXFLAGS) -Wl,-Map=../../bin_win32/iRx_Server.map -o ../../bin_win32/iRx_Server.exe $(SERVER_OBJS) $(SERVER_LIBS)
 
 master: $(MASTER_OBJS)
-	$(CXX) $(CXXFLAGS) -o ../../bin_win32/ac_master.exe $(MASTER_OBJS) $(SERVER_LIBS)
+	$(CXX) $(CXXFLAGS) -o ../../bin_win32/iRx_Master.exe $(MASTER_OBJS) $(SERVER_LIBS)
 
 client_install: client
 server_install: server
 
 else
 client: libenet $(CLIENT_OBJS)
-	$(CXX) $(CXXFLAGS) -o ac_client $(CLIENT_OBJS) $(CLIENT_LIBS)
+	$(CXX) $(CXXFLAGS) -o iRx_Client $(CLIENT_OBJS) $(CLIENT_LIBS)
 
 server: libenet $(SERVER_OBJS)
 	$(CXX) $(CXXFLAGS) -o iRxS_Server $(SERVER_OBJS) $(SERVER_LIBS)
 master: libenet $(MASTER_OBJS)
-	$(CXX) $(CXXFLAGS) -o ac_master $(MASTER_OBJS) $(SERVER_LIBS)
+	$(CXX) $(CXXFLAGS) -o iRx_Master $(MASTER_OBJS) $(SERVER_LIBS)
 
 client_install: client
 	install -d ../../bin_unix/
-	install -m755 ac_client ../../bin_unix/$(PLATFORM_PREFIX)_client
+	install -m755 iRx_Client ../../bin_unix/$(PLATFORM_PREFIX)_client
 #ifneq (,$(STRIP))
 #	$(STRIP) ../../bin_unix/$(PLATFORM_PREFIX)_client
 #endif
