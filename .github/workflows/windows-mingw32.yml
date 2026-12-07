@@ -226,12 +226,12 @@ jobs:
       - name: Verify executable architecture
         run: |
           set -euxo pipefail
-          test -s bin_win32/ac_client.exe
-          test -s bin_win32/ac_server.exe
-          objdump -f bin_win32/ac_client.exe
-          objdump -f bin_win32/ac_server.exe
-          objdump -f bin_win32/ac_client.exe | grep -q 'architecture: i386'
-          objdump -f bin_win32/ac_server.exe | grep -q 'architecture: i386'
+          test -s bin_win32/iRx_Client.exe
+          test -s bin_win32/iRx_Server.exe
+          objdump -f bin_win32/iRx_Client.exe
+          objdump -f bin_win32/iRx_Server.exe
+          objdump -f bin_win32/iRx_Client.exe | grep -q 'architecture: i386'
+          objdump -f bin_win32/iRx_Server.exe | grep -q 'architecture: i386'
 
       - name: Encrypt private linker maps
         id: encrypt_maps
@@ -242,10 +242,10 @@ jobs:
           if [ -z "${IRX_MAP_PASSWORD:-}" ]; then
             echo "enabled=false" >> "$GITHUB_OUTPUT"
             echo "::warning::IRX_MAP_PASSWORD is not configured; linker maps will not be published."
-            rm -f bin_win32/ac_client.map bin_win32/ac_server.map
+            rm -f bin_win32/iRx_Client.map bin_win32/iRx_Server.map
             exit 0
           fi
-          for map in bin_win32/ac_client.map bin_win32/ac_server.map; do
+          for map in bin_win32/iRx_Client.map bin_win32/iRx_Server.map; do
             test -s "$map"
             openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 -in "$map" -out "$map.enc" -pass env:IRX_MAP_PASSWORD
             test -s "$map.enc"
@@ -259,8 +259,8 @@ jobs:
         with:
           name: iRx-Private-Linker-Maps-Encrypted
           path: |
-            bin_win32/ac_client.map.enc
-            bin_win32/ac_server.map.enc
+            bin_win32/iRx_Client.map.enc
+            bin_win32/iRx_Server.map.enc
           if-no-files-found: error
           retention-days: 7
 
@@ -279,8 +279,8 @@ jobs:
         with:
           name: iRx-Windows-32bit
           path: |
-            bin_win32/ac_client.exe
-            bin_win32/ac_server.exe
+            bin_win32/iRx_Client.exe
+            bin_win32/iRx_Server.exe
             bin_win32/*.dll
           if-no-files-found: error
           compression-level: 6
