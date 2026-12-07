@@ -1502,8 +1502,8 @@ void setupdemoplayback()
     {
         lilswap(&hdr.version, 1);
         lilswap(&hdr.protocol, 1);
-        if(hdr.version!=DEMO_VERSION) formatstring(msg)("demo \"%s\" requires an %s version of AssaultCube", file, hdr.version<DEMO_VERSION ? "older" : "newer");
-        else if(hdr.protocol != PROTOCOL_VERSION && !(hdr.protocol < 0 && hdr.protocol == -PROTOCOL_VERSION)) formatstring(msg)("demo \"%s\" requires an %s version of AssaultCube", file, hdr.protocol<PROTOCOL_VERSION ? "older" : "newer");
+        if(hdr.version!=DEMO_VERSION) formatstring(msg)("demo \"%s\" requires an %s version of iRx", file, hdr.version<DEMO_VERSION ? "older" : "newer");
+        else if(hdr.protocol != PROTOCOL_VERSION && !(hdr.protocol < 0 && hdr.protocol == -PROTOCOL_VERSION)) formatstring(msg)("demo \"%s\" requires an %s version of iRx", file, hdr.protocol<PROTOCOL_VERSION ? "older" : "newer");
         demoprotocol = hdr.protocol;
     }
     if(msg[0])
@@ -5236,7 +5236,7 @@ void initserver(bool dedicated)
         restartlogging();
         if(!logcheck(ACLOG_ERROR)) printf("WARNING: logging not started!\n");
     }
-    mlog(ACLOG_INFO, "logging local AssaultCube server (version %d, protocol %d/%d) now..", AC_VERSION, SERVER_PROTOCOL_VERSION, EXT_VERSION);
+    mlog(ACLOG_INFO, "logging local iRx Server (version %d, protocol %d/%d) now..", AC_VERSION, SERVER_PROTOCOL_VERSION, EXT_VERSION);
 
     copystring(sg->servdesc_current, scl.servdesc_full);
     servermsinit(dedicated);
