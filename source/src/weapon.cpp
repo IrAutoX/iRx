@@ -1503,7 +1503,7 @@ void gun::attackfx(const vec &from, const vec &to, int millis)
     }
     particle_water_splash(from, to);
     particle_splash(PART_SPARK, 5, 250, to);
-    adddynlight(owner, from, 4, 100, 50, 96, 80, 64);
+    adddynlight(owner, from, 6, 120, 70, 255, 174, 112);
     attacksound();
 }
 
@@ -1534,7 +1534,7 @@ void shotgun::attackfx(const vec &from, const vec &to, int millis)
 
     if(addbullethole(owner, from, to))
         loopk(3) loopi(3) addbullethole(owner, from, sgr[k*SGRAYS+i*SGRAYS/3].rv, 0, false);
-    adddynlight(owner, from, 4, 100, 50, 96, 80, 64);
+    adddynlight(owner, from, 6, 120, 70, 255, 174, 112);
     attacksound();
 }
 
@@ -1562,7 +1562,7 @@ void sniperrifle::attackfx(const vec &from, const vec &to, int millis)
     }
     particle_water_splash(from, to);
     particle_splash(PART_SPARK, 50, 200, to);
-    adddynlight(owner, from, 4, 100, 50, 96, 80, 64);
+    adddynlight(owner, from, 6, 120, 70, 255, 174, 112);
     attacksound();
 }
 
