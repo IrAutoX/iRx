@@ -3,7 +3,7 @@
 int wx1, wy1, wx2, wy2;
 float wsx1, wsy1, wsx2, wsy2;
 
-VARP(watersubdiv, 1, 4, 64);
+VARP(watersubdiv, 1, 3, 64);
 FVARF(waterlevel, -10000, -10000, 127,
 {
     if(!noteditmode("waterlevel"))
@@ -35,7 +35,7 @@ void setwatercolor(const char *r, const char *g, const char *b, const char *a)
 
 COMMANDF(watercolour, "ssss", (char *r, char *g, char *b, char *a) { if(editmode) setwatercolor(r, g, b, a); });
 
-FVAR(waveheight, 0, 0.3f, 1.0f);
+FVAR(waveheight, 0, 0.38f, 1.0f);
 VARP(ignoreoverride_limitwaveheight, 0, 0, 1);
 float effective_waveheight = 0.3f;
 
