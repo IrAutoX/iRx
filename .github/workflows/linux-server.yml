@@ -110,7 +110,7 @@ jobs:
           #!/usr/bin/env bash
           set -euo pipefail
           script_dir="$(cd "$(dirname "$0")" && pwd)"
-          cd "$script_dir"
+          cd "$script_dir/.."
           exec "$script_dir/iRx_Server" "$@"
           EOF
           chmod 755 "$GITHUB_WORKSPACE/bin_linux/run_server.sh"
@@ -124,8 +124,9 @@ jobs:
 
           Keep the lib directory beside iRx_Server. The Linux system C runtime
           (glibc and its dynamic loader) is provided by the host operating system.
-          Start the server from the extracted package directory with:
-            ./run_server.sh
+          Extract/copy this package into the iRx installation root as bin_linux/.
+          Start from the iRx installation root with:
+            ./bin_linux/run_server.sh
           EOF
 
           test -x "$server"
