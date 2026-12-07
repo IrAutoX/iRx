@@ -70,7 +70,7 @@ int wizardmain(int argc, char **argv)
     printf("Now to specify some optional settings for your server.\n"
            "The default settings will be used if you leave the fields blank.\n"
            "If you're unsure about what to specify for the settings, leave the field blank.\n\n"
-           "Read http://assault.cubers.net/docs/commandline.html for a description of these settings.\n\n");
+           "Consult the iRx server documentation for a description of these settings.\n\n");
 
     vector<char> argstr;
     readarg(argstr, "Server description", "-n");
