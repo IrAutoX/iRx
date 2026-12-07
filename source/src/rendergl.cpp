@@ -127,6 +127,7 @@ void gl_checkextensions()
 
 
 VARP(irx_postfx, 0, 1, 1);
+VARP(irx_bloom, 0, 1, 1);
 
 static GLhandleARB irxpostfxprogram = 0;
 static GLuint irxpostfxtarget = 0;
@@ -145,7 +146,7 @@ static PFNGLUNIFORM2FARBPROC irxUniform2f = NULL;
 static PFNGLGETOBJECTPARAMETERIVARBPROC irxGetObjectParameteriv = NULL;
 static PFNGLGETINFOLOGARBPROC irxGetInfoLog = NULL;
 static PFNGLDELETEOBJECTARBPROC irxDeleteObject = NULL;
-static GLint irxpostfxsampler = -1, irxpostfxresolution = -1, irxpostfxstrength = -1;
+static GLint irxpostfxsampler = -1, irxpostfxresolution = -1, irxpostfxstrength = -1, irxpostfxbloom = -1;
 
 static bool irxpostfxcompile(GLhandleARB shader, const char *source, const char *stage)
 {
@@ -219,6 +220,7 @@ static void irxpostfxinit()
         "uniform sampler2D uScene;\n"
         "uniform vec2 uTexel;\n"
         "uniform float uStrength;\n"
+        "uniform float uBloom;\n"
         "varying vec2 vTexCoord;\n"
         "void main() {\n"
         "    vec3 base = texture2D(uScene, vTexCoord).rgb;\n"
@@ -227,6 +229,20 @@ static void irxpostfxinit()
         "    vec3 east  = texture2D(uScene, vTexCoord + vec2(uTexel.x, 0.0)).rgb;\n"
         "    vec3 west  = texture2D(uScene, vTexCoord - vec2(uTexel.x, 0.0)).rgb;\n"
         "    vec3 detail = base + (base - (north + south + east + west) * 0.25) * 0.16;\n"
+        "    vec3 ne = texture2D(uScene, vTexCoord + uTexel).rgb;\n"
+        "    vec3 nw = texture2D(uScene, vTexCoord + vec2(-uTexel.x, uTexel.y)).rgb;\n"
+        "    vec3 se = texture2D(uScene, vTexCoord + vec2(uTexel.x, -uTexel.y)).rgb;\n"
+        "    vec3 sw = texture2D(uScene, vTexCoord - uTexel).rgb;\n"
+        "    vec3 bloom = vec3(0.0);\n"
+        "    vec3 samples[8];\n"
+        "    samples[0] = north; samples[1] = south; samples[2] = east; samples[3] = west;\n"
+        "    samples[4] = ne; samples[5] = nw; samples[6] = se; samples[7] = sw;\n"
+        "    for(int i = 0; i < 8; ++i) {\n"
+        "        float l = dot(samples[i], vec3(0.2126, 0.7152, 0.0722));\n"
+        "        bloom += samples[i] * max(l - 0.68, 0.0) / max(l, 0.001);\n"
+        "    }\n"
+        "    bloom *= 0.125;\n"
+        "    detail += bloom * uBloom * 0.22;\n"
         "    float luminance = dot(detail, vec3(0.2126, 0.7152, 0.0722));\n"
         "    vec3 color = mix(vec3(luminance), detail, 1.035);\n"
         "    color = (color - 0.5) * 1.035 + 0.5;\n"
@@ -273,6 +289,7 @@ static void irxpostfxinit()
     irxpostfxsampler = irxGetUniformLocation(irxpostfxprogram, "uScene");
     irxpostfxresolution = irxGetUniformLocation(irxpostfxprogram, "uTexel");
     irxpostfxstrength = irxGetUniformLocation(irxpostfxprogram, "uStrength");
+    irxpostfxbloom = irxGetUniformLocation(irxpostfxprogram, "uBloom");
     glGenTextures(1, &irxpostfxtarget);
     glBindTexture(GL_TEXTURE_2D, irxpostfxtarget);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -327,6 +344,7 @@ void irx_postprocess(int w, int h)
     if(irxpostfxsampler >= 0) irxUniform1i(irxpostfxsampler, 0);
     if(irxpostfxresolution >= 0) irxUniform2f(irxpostfxresolution, 1.0f / w, 1.0f / h);
     if(irxpostfxstrength >= 0) irxUniform1f(irxpostfxstrength, 0.82f);
+    if(irxpostfxbloom >= 0) irxUniform1f(irxpostfxbloom, irx_bloom ? 1.0f : 0.0f);
 
     glBegin(GL_QUADS);
     glTexCoord2f(0, 1); glVertex2f(0, 0);
@@ -851,10 +869,10 @@ bool reflecting = false, refracting = false;
 GLuint reflecttex = 0, refracttex = 0;
 int reflectlastsize = 0;
 
-VARP(reflectsize, 6, 8, 10);
+VARP(reflectsize, 6, 9, 10);
 VAR(reflectclip, 0, 3, 100);
 VARP(waterreflect, 0, 1, 1);
-VARP(waterrefract, 0, 0, 1);
+VARP(waterrefract, 0, 1, 1);
 VAR(reflectscissor, 0, 1, 1);
 
 void drawreflection(float hf, int w, int h, float changelod, bool refract)
