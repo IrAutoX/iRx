@@ -1499,7 +1499,9 @@ void gun::attackfx(const vec &from, const vec &to, int millis)
     {
         addbullethole(owner, from, to);
         addshotline(owner, from, to);
+        if(from.dist(to) > 8.0f) particle_trail(PART_SMOKE, 260, from, to);
     }
+    particle_water_splash(from, to);
     particle_splash(PART_SPARK, 5, 250, to);
     adddynlight(owner, from, 4, 100, 50, 96, 80, 64);
     attacksound();
@@ -1527,6 +1529,7 @@ bool shotgun::attack(vec &targ)
 
 void shotgun::attackfx(const vec &from, const vec &to, int millis)
 {
+    particle_water_splash(from, to);
     loopi(SGRAYS) particle_splash(PART_SPARK, 5, 200, sgr[i].rv);
 
     if(addbullethole(owner, from, to))
@@ -1555,8 +1558,9 @@ void sniperrifle::attackfx(const vec &from, const vec &to, int millis)
     {
         addbullethole(owner, from, to);
         addshotline(owner, from, to);
-        particle_trail(PART_SMOKE, 500, from, to);
+        particle_trail(PART_SMOKE, 420, from, to);
     }
+    particle_water_splash(from, to);
     particle_splash(PART_SPARK, 50, 200, to);
     adddynlight(owner, from, 4, 100, 50, 96, 80, 64);
     attacksound();
