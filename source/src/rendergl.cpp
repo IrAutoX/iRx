@@ -169,6 +169,7 @@ static bool irxpostfxcompile(GLhandleARB shader, const char *source, const char 
 
 static void irxpostfxinit()
 {
+    if(irxpostfxprogram) return;
     const char *exts = (const char *)glGetString(GL_EXTENSIONS);
     if(!exts || !hasext(exts, "GL_ARB_shader_objects") ||
        !hasext(exts, "GL_ARB_vertex_shader") ||
@@ -193,6 +194,7 @@ static void irxpostfxinit()
     irxGetObjectParameteriv = (PFNGLGETOBJECTPARAMETERIVARBPROC)getprocaddress("glGetObjectParameterivARB");
     irxGetInfoLog = (PFNGLGETINFOLOGARBPROC)getprocaddress("glGetInfoLogARB");
     irxDeleteObject = (PFNGLDELETEOBJECTARBPROC)getprocaddress("glDeleteObjectARB");
+    if(!glActiveTexture_) glActiveTexture_ = (PFNGLACTIVETEXTUREARBPROC)getprocaddress("glActiveTexture");
 
     if(!irxCreateShaderObject || !irxShaderSource || !irxCompileShader ||
        !irxCreateProgramObject || !irxAttachObject || !irxLinkProgram ||
