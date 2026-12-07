@@ -188,6 +188,7 @@ struct particle { vec o, d; int fade, type; int millis; particle *next; };
 particle *parlist[MAXPARTYPES], *parempty = NULL;
 
 static Texture *parttex[7];
+static GLuint smoketex = 0;
 
 void particleinit()
 {
@@ -200,11 +201,40 @@ void particleinit()
     parttex[4] = textureload("packages/misc/blood.png");
     parttex[5] = textureload("packages/misc/scorch.png");
     parttex[6] = textureload("packages/misc/muzzleflash.jpg");
+
+    if(!smoketex)
+    {
+        const int size = 64;
+        uchar pixels[size*size*4];
+        loop(y, size) loop(x, size)
+        {
+            float dx = (x + 0.5f - size*0.5f)/(size*0.5f);
+            float dy = (y + 0.5f - size*0.5f)/(size*0.5f);
+            float radius = sqrtf(dx*dx + dy*dy);
+            float edge = clamp((1.08f-radius)*3.0f, 0.0f, 1.0f);
+            float cloud = expf(-radius*radius*3.8f)*edge;
+            float breakup = 0.88f + 0.12f*sinf(dx*17.0f + sinf(dy*13.0f))*cosf(dy*19.0f);
+            int alpha = int(clamp(cloud*breakup, 0.0f, 1.0f)*255.0f);
+            int offset = (y*size+x)*4;
+            pixels[offset] = pixels[offset+1] = pixels[offset+2] = 255;
+            pixels[offset+3] = uchar(alpha);
+        }
+        glGenTextures(1, &smoketex);
+        glBindTexture(GL_TEXTURE_2D, smoketex);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, size, size, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    }
 }
 
 void cleanupparticles()
 {
     loopi(2) if(expmodtex[i]) { glDeleteTextures(1, &expmodtex[i]); expmodtex[i] = 0; }
+    if(smoketex) { glDeleteTextures(1, &smoketex); smoketex = 0; }
 }
 
 void particlereset()
@@ -252,7 +282,7 @@ const char *particletypenames[MAXPARTYPES + 1] = { "SPARK", "SMOKE", "ECLOSEST",
 static struct parttype { int type; float r, g, b; int gr, tex; float sz; } parttypes[MAXPARTYPES] =
 {
     { PT_PART,       0.4f, 0.4f, 0.4f, 2,  0, 0.06f }, // yellow: sparks
-    { PT_SMOKE,      0.52f, 0.56f, 0.60f, 2,  1, 0.24f }, // soft smoke
+    { PT_SMOKE,      0.48f, 0.50f, 0.53f, 2,  1, 0.16f }, // soft radial smoke
     { PT_PART,       0.0f, 0.0f, 1.0f, 20, 0, 0.08f }, // blue:   edit mode closest ent
     { PT_BLOOD,      0.5f, 0.0f, 0.0f, 1,  4, 0.3f  }, // red:    blood spats
     { PT_PART,       1.0f, 0.1f, 0.1f, 0,  1, 0.2f  }, // red:    demotrack
@@ -298,6 +328,7 @@ void render_particles(int time, int typemask)
 
         if(pt.tex>=0) glBindTexture(GL_TEXTURE_2D, parttex[pt.tex]->id);
         else glDisable(GL_TEXTURE_2D);
+        if(pt.type == PT_SMOKE && smoketex) glBindTexture(GL_TEXTURE_2D, smoketex);
         switch(pt.type)
         {
             case PT_HUDFLASH:
@@ -386,8 +417,8 @@ void render_particles(int time, int typemask)
                     if(pt.type == PT_SMOKE)
                     {
                         float age = clamp((lastmillis-p->millis)/(float)max(p->fade, 1), 0.0f, 1.0f);
-                        particlesz *= 0.65f + age*1.25f;
-                        glColor4f(pt.r, pt.g, pt.b, (1.0f-age)*(1.0f-age)*0.62f);
+                        particlesz *= 0.72f + age*0.88f;
+                        glColor4f(pt.r, pt.g, pt.b, (1.0f-age)*(1.0f-age)*0.46f);
                     }
                     glTexCoord2i(0, 1); glVertex3f(p->o.x+(-camright.x+camup.x)*particlesz, p->o.y+(-camright.y+camup.y)*particlesz, p->o.z+(-camright.z+camup.z)*particlesz);
                     glTexCoord2i(1, 1); glVertex3f(p->o.x+( camright.x+camup.x)*particlesz, p->o.y+( camright.y+camup.y)*particlesz, p->o.z+( camright.z+camup.z)*particlesz);
@@ -618,7 +649,7 @@ void particle_trail(int type, int fade, const vec &s, const vec &e)
 {
     vec v;
     float d = e.dist(s, v);
-    int steps = clamp(int(d*(type == PART_SMOKE ? 1.15f : 2.0f)), 1, maxtrail);
+    int steps = clamp(int(d*(type == PART_SMOKE ? 0.38f : 2.0f)), 1, maxtrail);
     v.div(steps);
     vec p = s;
     loopi(steps)
@@ -628,8 +659,8 @@ void particle_trail(int type, int fade, const vec &s, const vec &e)
         int lifetime = fade;
         if(type == PART_SMOKE)
         {
-            tmp = vec(float(rnd(31)-15), float(rnd(31)-15), float(8+rnd(28)));
-            lifetime = max(180, fade + rnd(max(fade/2, 1)));
+            tmp = vec(float(rnd(13)-6), float(rnd(13)-6), float(10+rnd(22)));
+            lifetime = max(260, fade + rnd(max(fade/3, 1)));
         }
         else tmp = vec((float)(rnd(11)-5), (float)(rnd(11)-5), (float)(rnd(11)-5));
         newparticle(p, tmp, lifetime, type);
