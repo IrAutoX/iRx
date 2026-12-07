@@ -69,7 +69,7 @@ echo ""
 
 echo "checking game executables:"
 SERVERBIN=`./server.sh --outputbinarypath`
-CLIENTBIN=`./irx.sh --outputbinarypath`
+CLIENTBIN=`sh ./irx.sh --outputbinarypath`
 
 if [ -x "$SERVERBIN" ]; then
   echo " the server will use the binary $SERVERBIN"
