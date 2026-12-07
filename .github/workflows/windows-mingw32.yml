@@ -180,8 +180,8 @@ jobs:
         run: |
           set -euxo pipefail
           mkdir -p source/vcpp
-          if [ ! -f source/vcpp/assaultcube.rc ]; then
-            cat > source/vcpp/assaultcube.rc <<'EOF'
+          if [ ! -f source/vcpp/irx.rc ]; then
+            cat > source/vcpp/irx.rc <<'EOF'
           1 VERSIONINFO
            FILEVERSION 1,0,0,0
            PRODUCTVERSION 1,0,0,0
