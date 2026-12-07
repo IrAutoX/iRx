@@ -1,0 +1,105 @@
+name: Linux Dedicated Server (x86_64)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "source/**"
+      - ".github/workflows/linux-server.yml"
+  pull_request:
+    paths:
+      - "source/**"
+      - ".github/workflows/linux-server.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-server-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install dedicated-server build dependencies
+        run: |
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            zlib1g-dev \
+            git \
+            autoconf \
+            automake \
+            libtool \
+            pkg-config \
+            ccache \
+            file
+
+      - name: Restore compiler cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: irx-linux-server-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('source/src/**', 'source/enet/**', 'source/src/Makefile', '.github/workflows/linux-server.yml') }}
+          restore-keys: |
+            irx-linux-server-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Configure compiler cache
+        run: |
+          set -euxo pipefail
+          ccache --set-config=max_size=2G
+          ccache --zero-stats
+          ccache --show-config
+
+      - name: Fetch ENet source
+        run: |
+          set -euxo pipefail
+          if [ ! -f source/enet/configure ] && [ ! -f source/enet/Makefile ]; then
+            rm -rf source/enet
+            git clone --depth 1 https://github.com/lsalzman/enet.git source/enet
+          fi
+          test -f source/enet/configure
+          test -f source/enet/include/enet/enet.h
+
+      - name: Build Linux dedicated server only
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+        run: |
+          set -euxo pipefail
+          mkdir -p bin_unix
+          cd source/src
+          make -j"$(nproc)" CXX="ccache g++" server_install
+          cd ../..
+          test -s bin_unix/native_server
+          chmod 755 bin_unix/native_server
+          ccache --show-stats
+
+      - name: Verify Linux executable and runtime dependencies
+        run: |
+          set -euxo pipefail
+          file bin_unix/native_server
+          readelf -h bin_unix/native_server | grep -E 'Class:|Machine:'
+          readelf -h bin_unix/native_server | grep -q 'ELF64'
+          readelf -h bin_unix/native_server | grep -q 'Advanced Micro Devices X86-64'
+          if ldd bin_unix/native_server | grep -q 'not found'; then
+            echo "::error::Linux server has unresolved runtime dependencies"
+            ldd bin_unix/native_server
+            exit 1
+          fi
+          ldd bin_unix/native_server
+
+      - name: Upload Linux dedicated server
+        uses: actions/upload-artifact@v4
+        with:
+          name: iRx-Linux-Server-x86_64
+          path: bin_unix/native_server
+          if-no-files-found: error
+          compression-level: 6
+          retention-days: 14
