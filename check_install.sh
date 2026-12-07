@@ -1,5 +1,5 @@
 #!/bin/sh
-# Checks certain parts of an AssaultCube installation
+# Checks certain parts of an iRx installation
 #
 # Try this, if your game does not start.
 #
@@ -42,9 +42,9 @@ CHKSUMFILE="packages/misc/checksums_md5.txt"
 if [ -e $CHKSUMFILE ]; then
   echo "checking installed game files:"
   if md5sum -c $CHKSUMFILE --status; then
-    echo " all files of the AC package are checked and OK"
+    echo " all files of the iRx package are checked and OK"
   else
-    echo " some files of your AC installation appear to be missing or damaged"
+    echo " some files of your iRx installation appear to be missing or damaged"
     read -p " press enter, to see the list of files..." -r dummy
     md5sum -c $CHKSUMFILE --quiet | less
   fi
@@ -56,7 +56,7 @@ echo ""
 # list existing desktop launcher items
 
 LAUNCHERPATH="${HOME}/.local/share/applications/"
-EXISTINGEXEC=`find "${LAUNCHERPATH}" -name "assaultcube*" | xargs`
+EXISTINGEXEC=`find "${LAUNCHERPATH}" -name "irx*" | xargs`
 if [ "$EXISTINGEXEC" != "" ]; then
   echo "the following menuitem(s) wer found:"
   echo " $EXISTINGEXEC"
@@ -69,7 +69,7 @@ echo ""
 
 echo "checking game executables:"
 SERVERBIN=`./server.sh --outputbinarypath`
-CLIENTBIN=`./assaultcube.sh --outputbinarypath`
+CLIENTBIN=`./irx.sh --outputbinarypath`
 
 if [ -x "$SERVERBIN" ]; then
   echo " the server will use the binary $SERVERBIN"
