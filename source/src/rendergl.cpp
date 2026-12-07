@@ -158,13 +158,12 @@ static bool irxpostfxcompile(GLhandleARB shader, const char *source, const char 
     irxGetObjectParameteriv(shader, GL_OBJECT_INFO_LOG_LENGTH_ARB, &length);
     if(length > 1)
     {
-        vector<char> log;
-        log.setsize(length);
+        char log[2048] = { 0 };
         GLsizei written = 0;
-        irxGetInfoLog(shader, length, &written, log.getbuf());
-        conoutf(CON_ERROR, "iRx GLSL %s shader failed: %s", stage, log.getbuf());
+        irxGetInfoLog(shader, min(length, (GLint)sizeof(log)), &written, log);
+        conoutf("iRx GLSL %s shader failed: %s", stage, log);
     }
-    else conoutf(CON_ERROR, "iRx GLSL %s shader compilation failed", stage);
+    else conoutf("iRx GLSL %s shader compilation failed", stage);
     return false;
 }
 
@@ -201,7 +200,7 @@ static void irxpostfxinit()
        !irxUniform1f || !irxUniform2f || !irxGetObjectParameteriv ||
        !irxGetInfoLog || !irxDeleteObject)
     {
-        conoutf(CON_ERROR, "iRx GLSL entry points unavailable; using compatibility renderer");
+        conoutf("iRx GLSL entry points unavailable; using compatibility renderer");
         return;
     }
 
@@ -259,11 +258,10 @@ static void irxpostfxinit()
         irxGetObjectParameteriv(irxpostfxprogram, GL_OBJECT_INFO_LOG_LENGTH_ARB, &length);
         if(length > 1)
         {
-            vector<char> log;
-            log.setsize(length);
+            char log[2048] = { 0 };
             GLsizei written = 0;
-            irxGetInfoLog(irxpostfxprogram, length, &written, log.getbuf());
-            conoutf(CON_ERROR, "iRx GLSL program link failed: %s", log.getbuf());
+            irxGetInfoLog(irxpostfxprogram, min(length, (GLint)sizeof(log)), &written, log);
+            conoutf("iRx GLSL program link failed: %s", log);
         }
         irxDeleteObject(irxpostfxprogram);
         irxpostfxprogram = 0;
@@ -300,7 +298,7 @@ void irx_postprocess(int w, int h)
     glPushMatrix();
     glLoadIdentity();
 
-    glActiveTexture_(GL_TEXTURE0);
+    if(glActiveTexture_) glActiveTexture_(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, irxpostfxtarget);
     if(irxpostfxwidth != w || irxpostfxheight != h)
     {
@@ -371,6 +369,7 @@ void gl_init(int w, int h, int depth, int fsaa)
     inittmus();
 
     resetcamera();
+    irxpostfxinit();
 }
 
 FVAR(polygonoffsetfactor, -1e4f, -3.0f, 1e4f);
