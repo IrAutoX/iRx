@@ -60,6 +60,7 @@ extern int arenaintermission;
 extern hashtable<char *, enet_uint32> mapinfo;
 extern int hwtexsize, hwmaxaniso;
 extern int maploaded, msctrl;
+void irx_postprocess(int w, int h);
 extern float waterlevel;
 
 #define AC_MASTER_URI "api.irautox.ir"
