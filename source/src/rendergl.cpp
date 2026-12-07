@@ -125,6 +125,226 @@ void gl_checkextensions()
 #endif
 }
 
+
+VARP(irx_postfx, 0, 1, 1);
+
+static GLhandleARB irxpostfxprogram = 0;
+static GLuint irxpostfxtarget = 0;
+static int irxpostfxwidth = 0, irxpostfxheight = 0;
+static PFNGLCREATESHADEROBJECTARBPROC irxCreateShaderObject = NULL;
+static PFNGLSHADERSOURCEARBPROC irxShaderSource = NULL;
+static PFNGLCOMPILESHADERARBPROC irxCompileShader = NULL;
+static PFNGLCREATEPROGRAMOBJECTARBPROC irxCreateProgramObject = NULL;
+static PFNGLATTACHOBJECTARBPROC irxAttachObject = NULL;
+static PFNGLLINKPROGRAMARBPROC irxLinkProgram = NULL;
+static PFNGLUSEPROGRAMOBJECTARBPROC irxUseProgramObject = NULL;
+static PFNGLGETUNIFORMLOCATIONARBPROC irxGetUniformLocation = NULL;
+static PFNGLUNIFORM1IARBPROC irxUniform1i = NULL;
+static PFNGLUNIFORM1FARBPROC irxUniform1f = NULL;
+static PFNGLUNIFORM2FARBPROC irxUniform2f = NULL;
+static PFNGLGETOBJECTPARAMETERIVARBPROC irxGetObjectParameteriv = NULL;
+static PFNGLGETINFOLOGARBPROC irxGetInfoLog = NULL;
+static PFNGLDELETEOBJECTARBPROC irxDeleteObject = NULL;
+static GLint irxpostfxsampler = -1, irxpostfxresolution = -1, irxpostfxstrength = -1;
+
+static bool irxpostfxcompile(GLhandleARB shader, const char *source, const char *stage)
+{
+    irxShaderSource(shader, 1, &source, NULL);
+    irxCompileShader(shader);
+    GLint status = 0;
+    irxGetObjectParameteriv(shader, GL_OBJECT_COMPILE_STATUS_ARB, &status);
+    if(status) return true;
+    GLint length = 0;
+    irxGetObjectParameteriv(shader, GL_OBJECT_INFO_LOG_LENGTH_ARB, &length);
+    if(length > 1)
+    {
+        vector<char> log;
+        log.setsize(length);
+        GLsizei written = 0;
+        irxGetInfoLog(shader, length, &written, log.getbuf());
+        conoutf(CON_ERROR, "iRx GLSL %s shader failed: %s", stage, log.getbuf());
+    }
+    else conoutf(CON_ERROR, "iRx GLSL %s shader compilation failed", stage);
+    return false;
+}
+
+static void irxpostfxinit()
+{
+    const char *exts = (const char *)glGetString(GL_EXTENSIONS);
+    if(!exts || !hasext(exts, "GL_ARB_shader_objects") ||
+       !hasext(exts, "GL_ARB_vertex_shader") ||
+       !hasext(exts, "GL_ARB_fragment_shader") ||
+       !hasext(exts, "GL_ARB_shading_language_100"))
+    {
+        conoutf("iRx visual shaders unavailable; using compatibility renderer");
+        return;
+    }
+
+    irxCreateShaderObject = (PFNGLCREATESHADEROBJECTARBPROC)getprocaddress("glCreateShaderObjectARB");
+    irxShaderSource = (PFNGLSHADERSOURCEARBPROC)getprocaddress("glShaderSourceARB");
+    irxCompileShader = (PFNGLCOMPILESHADERARBPROC)getprocaddress("glCompileShaderARB");
+    irxCreateProgramObject = (PFNGLCREATEPROGRAMOBJECTARBPROC)getprocaddress("glCreateProgramObjectARB");
+    irxAttachObject = (PFNGLATTACHOBJECTARBPROC)getprocaddress("glAttachObjectARB");
+    irxLinkProgram = (PFNGLLINKPROGRAMARBPROC)getprocaddress("glLinkProgramARB");
+    irxUseProgramObject = (PFNGLUSEPROGRAMOBJECTARBPROC)getprocaddress("glUseProgramObjectARB");
+    irxGetUniformLocation = (PFNGLGETUNIFORMLOCATIONARBPROC)getprocaddress("glGetUniformLocationARB");
+    irxUniform1i = (PFNGLUNIFORM1IARBPROC)getprocaddress("glUniform1iARB");
+    irxUniform1f = (PFNGLUNIFORM1FARBPROC)getprocaddress("glUniform1fARB");
+    irxUniform2f = (PFNGLUNIFORM2FARBPROC)getprocaddress("glUniform2fARB");
+    irxGetObjectParameteriv = (PFNGLGETOBJECTPARAMETERIVARBPROC)getprocaddress("glGetObjectParameterivARB");
+    irxGetInfoLog = (PFNGLGETINFOLOGARBPROC)getprocaddress("glGetInfoLogARB");
+    irxDeleteObject = (PFNGLDELETEOBJECTARBPROC)getprocaddress("glDeleteObjectARB");
+
+    if(!irxCreateShaderObject || !irxShaderSource || !irxCompileShader ||
+       !irxCreateProgramObject || !irxAttachObject || !irxLinkProgram ||
+       !irxUseProgramObject || !irxGetUniformLocation || !irxUniform1i ||
+       !irxUniform1f || !irxUniform2f || !irxGetObjectParameteriv ||
+       !irxGetInfoLog || !irxDeleteObject)
+    {
+        conoutf(CON_ERROR, "iRx GLSL entry points unavailable; using compatibility renderer");
+        return;
+    }
+
+    static const char *vertexsource =
+        "#version 120\n"
+        "varying vec2 vTexCoord;\n"
+        "void main() {\n"
+        "    gl_Position = gl_ModelViewProjectionMatrix * gl_Vertex;\n"
+        "    vTexCoord = gl_MultiTexCoord0.xy;\n"
+        "}\n";
+
+    static const char *fragmentsource =
+        "#version 120\n"
+        "uniform sampler2D uScene;\n"
+        "uniform vec2 uTexel;\n"
+        "uniform float uStrength;\n"
+        "varying vec2 vTexCoord;\n"
+        "void main() {\n"
+        "    vec3 base = texture2D(uScene, vTexCoord).rgb;\n"
+        "    vec3 north = texture2D(uScene, vTexCoord + vec2(0.0, uTexel.y)).rgb;\n"
+        "    vec3 south = texture2D(uScene, vTexCoord - vec2(0.0, uTexel.y)).rgb;\n"
+        "    vec3 east  = texture2D(uScene, vTexCoord + vec2(uTexel.x, 0.0)).rgb;\n"
+        "    vec3 west  = texture2D(uScene, vTexCoord - vec2(uTexel.x, 0.0)).rgb;\n"
+        "    vec3 detail = base + (base - (north + south + east + west) * 0.25) * 0.16;\n"
+        "    float luminance = dot(detail, vec3(0.2126, 0.7152, 0.0722));\n"
+        "    vec3 color = mix(vec3(luminance), detail, 1.035);\n"
+        "    color = (color - 0.5) * 1.035 + 0.5;\n"
+        "    color *= vec3(1.012, 1.004, 0.992);\n"
+        "    float vignette = 1.0 - smoothstep(0.34, 0.82, length((vTexCoord - 0.5) * vec2(1.0, 0.78))) * 0.12;\n"
+        "    color *= vignette;\n"
+        "    gl_FragColor = vec4(mix(base, clamp(color, 0.0, 1.0), uStrength), 1.0);\n"
+        "}\n";
+
+    GLhandleARB vertex = irxCreateShaderObject(GL_VERTEX_SHADER_ARB);
+    GLhandleARB fragment = irxCreateShaderObject(GL_FRAGMENT_SHADER_ARB);
+    if(!vertex || !fragment || !irxpostfxcompile(vertex, vertexsource, "vertex") ||
+       !irxpostfxcompile(fragment, fragmentsource, "fragment"))
+    {
+        if(vertex) irxDeleteObject(vertex);
+        if(fragment) irxDeleteObject(fragment);
+        return;
+    }
+
+    irxpostfxprogram = irxCreateProgramObject();
+    irxAttachObject(irxpostfxprogram, vertex);
+    irxAttachObject(irxpostfxprogram, fragment);
+    irxLinkProgram(irxpostfxprogram);
+    GLint linked = 0;
+    irxGetObjectParameteriv(irxpostfxprogram, GL_OBJECT_LINK_STATUS_ARB, &linked);
+    irxDeleteObject(vertex);
+    irxDeleteObject(fragment);
+    if(!linked)
+    {
+        GLint length = 0;
+        irxGetObjectParameteriv(irxpostfxprogram, GL_OBJECT_INFO_LOG_LENGTH_ARB, &length);
+        if(length > 1)
+        {
+            vector<char> log;
+            log.setsize(length);
+            GLsizei written = 0;
+            irxGetInfoLog(irxpostfxprogram, length, &written, log.getbuf());
+            conoutf(CON_ERROR, "iRx GLSL program link failed: %s", log.getbuf());
+        }
+        irxDeleteObject(irxpostfxprogram);
+        irxpostfxprogram = 0;
+        return;
+    }
+
+    irxpostfxsampler = irxGetUniformLocation(irxpostfxprogram, "uScene");
+    irxpostfxresolution = irxGetUniformLocation(irxpostfxprogram, "uTexel");
+    irxpostfxstrength = irxGetUniformLocation(irxpostfxprogram, "uStrength");
+    glGenTextures(1, &irxpostfxtarget);
+    glBindTexture(GL_TEXTURE_2D, irxpostfxtarget);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    conoutf("iRx GLSL visual enhancement enabled");
+}
+
+void irx_postprocess(int w, int h)
+{
+    if(!irx_postfx || !irxpostfxprogram || !irxpostfxtarget || w <= 0 || h <= 0) return;
+
+    GLint previousprogram = 0, previousmatrix = GL_MODELVIEW;
+    glGetIntegerv(0x8B8D, &previousprogram);
+    glGetIntegerv(GL_MATRIX_MODE, &previousmatrix);
+    glPushAttrib(GL_ALL_ATTRIB_BITS);
+    glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
+    glMatrixMode(GL_PROJECTION);
+    glPushMatrix();
+    glLoadIdentity();
+    glOrtho(0, w, h, 0, -1, 1);
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();
+    glLoadIdentity();
+
+    glActiveTexture_(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, irxpostfxtarget);
+    if(irxpostfxwidth != w || irxpostfxheight != h)
+    {
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        irxpostfxwidth = w;
+        irxpostfxheight = h;
+    }
+    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, w, h);
+
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_FOG);
+    glDisable(GL_LIGHTING);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_BLEND);
+    glDisable(GL_ALPHA_TEST);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_STENCIL_TEST);
+    glDisable(GL_TEXTURE_GEN_S);
+    glDisable(GL_TEXTURE_GEN_T);
+    glEnable(GL_TEXTURE_2D);
+    glColor4f(1, 1, 1, 1);
+
+    irxUseProgramObject(irxpostfxprogram);
+    if(irxpostfxsampler >= 0) irxUniform1i(irxpostfxsampler, 0);
+    if(irxpostfxresolution >= 0) irxUniform2f(irxpostfxresolution, 1.0f / w, 1.0f / h);
+    if(irxpostfxstrength >= 0) irxUniform1f(irxpostfxstrength, 0.82f);
+
+    glBegin(GL_QUADS);
+    glTexCoord2f(0, 1); glVertex2f(0, 0);
+    glTexCoord2f(1, 1); glVertex2f(w, 0);
+    glTexCoord2f(1, 0); glVertex2f(w, h);
+    glTexCoord2f(0, 0); glVertex2f(0, h);
+    glEnd();
+
+    irxUseProgramObject((GLhandleARB)previousprogram);
+    glMatrixMode(GL_MODELVIEW);
+    glPopMatrix();
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+    glMatrixMode(previousmatrix);
+    glPopClientAttrib();
+    glPopAttrib();
+}
+
 void gl_init(int w, int h, int depth, int fsaa)
 {
     //#define fogvalues 0.5f, 0.6f, 0.7f, 1.0f
