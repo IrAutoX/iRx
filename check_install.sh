@@ -4,8 +4,8 @@
 # Try this, if your game does not start.
 #
 
-CUBE_DIR=$(dirname "$(readlink -f "${0}")")
-cd "$CUBE_DIR"
+IRX_DIR=$(dirname "$(readlink -f "${0}")")
+cd "$IRX_DIR"
 
 # check libs
 
