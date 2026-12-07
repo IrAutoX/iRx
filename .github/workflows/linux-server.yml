@@ -6,10 +6,12 @@ on:
     paths:
       - "source/**"
       - ".github/workflows/linux-server.yml"
+      - ".github/workflows/windows-mingw32.yml"
   pull_request:
     paths:
       - "source/**"
       - ".github/workflows/linux-server.yml"
+      - ".github/workflows/windows-mingw32.yml"
   workflow_dispatch:
 
 permissions:
@@ -28,20 +30,13 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Install dedicated-server build dependencies
+      - name: Install build and packaging dependencies
         run: |
           set -euxo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential \
-            zlib1g-dev \
-            git \
-            autoconf \
-            automake \
-            libtool \
-            pkg-config \
-            ccache \
-            file
+            build-essential zlib1g-dev git autoconf automake libtool \
+            pkg-config ccache file patchelf binutils
 
       - name: Restore compiler cache
         uses: actions/cache@v4
@@ -58,7 +53,6 @@ jobs:
           set -euxo pipefail
           ccache --set-config=max_size=2G
           ccache --zero-stats
-          ccache --show-config
 
       - name: Fetch and prepare ENet source
         run: |
@@ -74,38 +68,97 @@ jobs:
           autoreconf -fi
           test -x configure
 
-      - name: Build Linux dedicated server only
+      - name: Build Linux dedicated server
         env:
           CCACHE_DIR: ${{ github.workspace }}/.ccache
         run: |
           set -euxo pipefail
-          mkdir -p bin_unix
+          mkdir -p bin_linux
           cd source/src
           make -j"$(nproc)" CXX="ccache g++" server_install
           cd ../..
-          test -s bin_unix/native_server
-          chmod 755 bin_unix/native_server
+          test -s bin_linux/iRx_Server
+          chmod 755 bin_linux/iRx_Server
           ccache --show-stats
 
-      - name: Verify Linux executable and runtime dependencies
+      - name: Bundle required shared libraries beside server
         run: |
           set -euxo pipefail
-          file bin_unix/native_server
-          readelf -h bin_unix/native_server | grep -E 'Class:|Machine:'
-          readelf -h bin_unix/native_server | grep -q 'ELF64'
-          readelf -h bin_unix/native_server | grep -q 'Advanced Micro Devices X86-64'
-          if ldd bin_unix/native_server | grep -q 'not found'; then
-            echo "::error::Linux server has unresolved runtime dependencies"
-            ldd bin_unix/native_server
+          server="$GITHUB_WORKSPACE/bin_linux/iRx_Server"
+          libdir="$GITHUB_WORKSPACE/bin_linux/lib"
+          mkdir -p "$libdir"
+          patchelf --set-rpath '$ORIGIN/lib' "$server"
+
+          ldd "$server" | tee /tmp/irx-ldd-before.txt
+          if grep -q 'not found' /tmp/irx-ldd-before.txt; then
+            echo "::error::Unresolved Linux server dependency before packaging"
             exit 1
           fi
-          ldd bin_unix/native_server
 
-      - name: Upload Linux dedicated server
+          while IFS= read -r library; do
+            [ -n "$library" ] || continue
+            name="$(basename "$library")"
+            case "$name" in
+              libc.so.*|libm.so.*|libpthread.so.*|libdl.so.*|librt.so.*|libresolv.so.*|ld-linux*.so.*|ld-*.so.*)
+                continue
+                ;;
+            esac
+            cp -L "$library" "$libdir/$name"
+          done < <(ldd "$server" | awk '/=> \/[^ ]+/ { print $3 } /^// { print $1 }' | sort -u)
+
+          cat > "$GITHUB_WORKSPACE/bin_linux/run_server.sh" <<'EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          cd "$(dirname "$(readlink -f "$0")")/.."
+          exec "$(dirname "$(readlink -f "$0")")/iRx_Server" "$@"
+          EOF
+          chmod 755 "$GITHUB_WORKSPACE/bin_linux/run_server.sh"
+
+          cat > "$GITHUB_WORKSPACE/bin_linux/README-Linux.txt" <<'EOF'
+          iRx Linux Dedicated Server (x86_64)
+
+          Executable: iRx_Server
+          Bundled shared libraries: ./lib/*.so*
+          Launcher: ./run_server.sh
+
+          Keep the lib directory beside iRx_Server. The Linux system C runtime
+          (glibc and its dynamic loader) is provided by the host operating system.
+          Start the server from the extracted package directory with:
+            ./run_server.sh
+          EOF
+
+          test -x "$server"
+          test -d "$libdir"
+          find "$libdir" -maxdepth 1 -type f -name '*.so*' -print
+          patchelf --print-rpath "$server" | grep -F '$ORIGIN/lib'
+
+      - name: Verify Linux binary and bundled runtime
+        run: |
+          set -euxo pipefail
+          server=bin_linux/iRx_Server
+          file "$server"
+          readelf -h "$server" | grep -q 'ELF64'
+          readelf -h "$server" | grep -q 'Advanced Micro Devices X86-64'
+          patchelf --print-rpath "$server" | grep -F '$ORIGIN/lib'
+          ldd "$server" | tee /tmp/irx-ldd-after.txt
+          if grep -q 'not found' /tmp/irx-ldd-after.txt; then
+            echo "::error::Linux server still has unresolved runtime dependencies"
+            exit 1
+          fi
+          while IFS= read -r library; do
+            [ -n "$library" ] || continue
+            case "$library" in
+              *'/bin_linux/lib/'*) test -f "$library" ;;
+            esac
+          done < <(ldd "$server" | awk '/=> \/[^ ]+/ { print $3 }')
+          test -s bin_linux/README-Linux.txt
+          test -x bin_linux/run_server.sh
+
+      - name: Upload Linux server package
         uses: actions/upload-artifact@v4
         with:
           name: iRx-Linux-Server-x86_64
-          path: bin_unix/native_server
+          path: bin_linux/
           if-no-files-found: error
           compression-level: 6
           retention-days: 14
