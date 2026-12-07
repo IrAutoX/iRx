@@ -1686,6 +1686,7 @@ if(initscript) execute(initscript);
         if(frames>3 && !minimized)
         {
             gl_drawframe(screenw, screenh, fps<lowfps ? fps/lowfps : (fps>highfps ? fps/highfps : 1.0f), fps, elapsed);
+            irx_postprocess(screenw, screenh);
             if(frames>4) SDL_GL_SwapWindow(screen);
         }
 
@@ -1697,6 +1698,7 @@ if(initscript) execute(initscript);
             if(!minimized)
             {
                 gl_drawframe(screenw, screenh, fps<lowfps ? fps/lowfps : (fps>highfps ? fps/highfps : 1.0f), fps, elapsed);
+                irx_postprocess(screenw, screenh);
             }
             addsleep(0, "screenshot");
             needsautoscreenshot = false;
