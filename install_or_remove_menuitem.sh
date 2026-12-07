@@ -34,7 +34,7 @@ GenericName=First Person Shooter Game
 Categories=Game;ActionGame;Shooter;
 Terminal=false
 StartupNotify=false
-Exec=$IRX_DIR/$IRX_EXEC
+Exec=/bin/sh "$IRX_DIR/$IRX_EXEC"
 Icon=$IRX_DIR/packages/misc/icon.png
 Comment=A multiplayer, first-person shooter game, based on the CUBE engine. Fast, arcade gameplay.
 EOF
