@@ -231,8 +231,8 @@ client_install: client
 #endif
 
 server_install: server
-	install -d ../../bin_unix/
-	install -d ../../bin_linux\n\tinstall -m755 ac_server ../../bin_linux/iRx_Server
+	install -d ../../bin_linux/
+	install -m755 ac_server ../../bin_linux/iRx_Server
 #ifneq (,$(STRIP))
 #	$(STRIP) ../../bin_unix/$(PLATFORM_PREFIX)_server
 #endif
