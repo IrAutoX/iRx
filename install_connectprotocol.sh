@@ -47,7 +47,7 @@ if [ "$havexdgmime" != "" ]; then
     fi
 else
     echo "your system does not appear to have xdg-mime to register an x-scheme-handler for the iRx connect protocol."
-    # you are welcome to provide a patch via PR on our github https://github.com/irx/AC/
+    # you are welcome to provide a patch via PR on our github https://github.com/IrAutoX/iRx
 fi
 
 if [ -f "${LAUNCHERPATH}"${LAUNCHERFILE} ]; then
