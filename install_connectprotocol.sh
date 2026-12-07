@@ -10,13 +10,13 @@ LAUNCHERTITLE="iRx Connect Protocol"
 
 # Remove existing desktop entries, if they exist:
 # avoiding clashing with menuitem scripts & filenames which look for "irx*"
-EXISTINGEXEC=`find "${LAUNCHERPATH}" -name "connectprotocol-irx*" | xargs`
+EXISTINGEXEC=`find "${LAUNCHERPATH}" \( -name "connectprotocol-irx*" -o -name "connectprotocol-assaultcube*" \) | xargs`
 if [ "$EXISTINGEXEC" != "" ]; then
   echo "The following entries currently exist:"
   echo "$EXISTINGEXEC"
   read -p "Would you like them all to be deleted? (y/N): " -r REPLY
   if [ "$REPLY" = "y" ] || [ "$REPLY" = "yes" ] || [ "$REPLY" = "Y" ] || [ "$REPLY" = "YES" ]; then
-    find "${LAUNCHERPATH}" -name "connectprotocol-irx*" -delete
+    find "${LAUNCHERPATH}" \( -name "connectprotocol-irx*" -o -name "connectprotocol-assaultcube*" \) -delete
     echo "Deleted entries as requested." && echo ""
     exit 0
   else
