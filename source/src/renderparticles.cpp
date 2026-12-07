@@ -247,12 +247,12 @@ void newparticle(const vec &o, const vec &d, int fade, int type)
 }
 
 const char *particletypenames[MAXPARTYPES + 1] = { "SPARK", "SMOKE", "ECLOSEST", "BLOOD", "DEMOTRACK", "FIREBALL", "SHOTLINE", "BULLETHOLE", "BLOODSTAIN", "SCORCH",        // 0..9
-                                                   "HUDMUZZLEFLASH", "MUZZLEFLASH", "ELIGHT", "ESPAWN", "EAMMO", "EPICKUP", "EMODEL", "ECARROT", "ELADDER", "EFLAG", "" };  // 10..19
+                                                   "HUDMUZZLEFLASH", "MUZZLEFLASH", "ELIGHT", "ESPAWN", "EAMMO", "EPICKUP", "EMODEL", "ECARROT", "ELADDER", "EFLAG", "WATERSPRAY", "" };  // 10..19
 
 static struct parttype { int type; float r, g, b; int gr, tex; float sz; } parttypes[MAXPARTYPES] =
 {
     { PT_PART,       0.4f, 0.4f, 0.4f, 2,  0, 0.06f }, // yellow: sparks
-    { PT_PART,       1.0f, 1.0f, 1.0f, 20, 1, 0.19f }, // grey:   small smoke
+    { PT_SMOKE,      0.52f, 0.56f, 0.60f, 2,  1, 0.24f }, // soft smoke
     { PT_PART,       0.0f, 0.0f, 1.0f, 20, 0, 0.08f }, // blue:   edit mode closest ent
     { PT_BLOOD,      0.5f, 0.0f, 0.0f, 1,  4, 0.3f  }, // red:    blood spats
     { PT_PART,       1.0f, 0.1f, 0.1f, 0,  1, 0.2f  }, // red:    demotrack
@@ -272,6 +272,7 @@ static struct parttype { int type; float r, g, b; int gr, tex; float sz; } partt
     { PT_PART,       1.0f, 0.5f, 0.2f, 20, 0, 0.08f }, // orange: edit mode ent type : "carrot"
     { PT_PART,       0.5f, 0.5f, 0.5f, 20, 0, 0.08f }, // grey: edit mode ent type : ladder, (pl)clip
     { PT_PART,       0.0f, 1.0f, 1.0f, 20, 0, 0.08f }, // turquoise: edit mode ent type : CTF-flag
+    { PT_PART,       0.58f, 0.78f, 1.0f, 5,  0, 0.12f }, // water spray droplets
 };
 
 VARP(particlesize, 20, 100, 500);
@@ -311,6 +312,12 @@ void render_particles(int time, int typemask)
             case PT_PART:
                 glBlendFunc(GL_SRC_ALPHA, GL_ONE);
                 glColor3f(pt.r, pt.g, pt.b);
+                glBegin(GL_QUADS);
+                break;
+
+            case PT_SMOKE:
+                glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+                glColor4f(pt.r, pt.g, pt.b, 0.55f);
                 glBegin(GL_QUADS);
                 break;
 
@@ -373,12 +380,22 @@ void render_particles(int time, int typemask)
                 }
 
                 case PT_PART:
-                    glTexCoord2i(0, 1); glVertex3f(p->o.x+(-camright.x+camup.x)*sz, p->o.y+(-camright.y+camup.y)*sz, p->o.z+(-camright.z+camup.z)*sz);
-                    glTexCoord2i(1, 1); glVertex3f(p->o.x+( camright.x+camup.x)*sz, p->o.y+( camright.y+camup.y)*sz, p->o.z+( camright.z+camup.z)*sz);
-                    glTexCoord2i(1, 0); glVertex3f(p->o.x+( camright.x-camup.x)*sz, p->o.y+( camright.y-camup.y)*sz, p->o.z+( camright.z-camup.z)*sz);
-                    glTexCoord2i(0, 0); glVertex3f(p->o.x+(-camright.x-camup.x)*sz, p->o.y+(-camright.y-camup.y)*sz, p->o.z+(-camright.z-camup.z)*sz);
+                case PT_SMOKE:
+                {
+                    float particlesz = sz;
+                    if(pt.type == PT_SMOKE)
+                    {
+                        float age = clamp((lastmillis-p->millis)/(float)max(p->fade, 1), 0.0f, 1.0f);
+                        particlesz *= 0.65f + age*1.25f;
+                        glColor4f(pt.r, pt.g, pt.b, (1.0f-age)*(1.0f-age)*0.62f);
+                    }
+                    glTexCoord2i(0, 1); glVertex3f(p->o.x+(-camright.x+camup.x)*particlesz, p->o.y+(-camright.y+camup.y)*particlesz, p->o.z+(-camright.z+camup.z)*particlesz);
+                    glTexCoord2i(1, 1); glVertex3f(p->o.x+( camright.x+camup.x)*particlesz, p->o.y+( camright.y+camup.y)*particlesz, p->o.z+( camright.z+camup.z)*particlesz);
+                    glTexCoord2i(1, 0); glVertex3f(p->o.x+( camright.x-camup.x)*particlesz, p->o.y+( camright.y-camup.y)*particlesz, p->o.z+( camright.z-camup.z)*particlesz);
+                    glTexCoord2i(0, 0); glVertex3f(p->o.x+(-camright.x-camup.x)*particlesz, p->o.y+(-camright.y-camup.y)*particlesz, p->o.z+(-camright.z-camup.z)*particlesz);
                     xtraverts += 4;
                     break;
+                }
 
                 case PT_FIREBALL:
                 {
@@ -483,7 +500,7 @@ void render_particles(int time, int typemask)
             else
             {
                 if(pt.gr) p->o.z -= ((lastmillis-p->millis)/3.0f)*time/(pt.gr*10000);
-                if(pt.type==PT_PART || pt.type==PT_BLOOD)
+                if(pt.type==PT_PART || pt.type==PT_SMOKE || pt.type==PT_BLOOD)
                 {
                     p->o.add(vec(p->d).mul(time/20000.0f));
                     if(OUTBORD((int)p->o.x, (int)p->o.y))
@@ -518,6 +535,7 @@ void render_particles(int time, int typemask)
                 break;
 
             case PT_PART:
+            case PT_SMOKE:
             case PT_SHOTLINE:
             case PT_DECAL:
             case PT_BULLETHOLE:
@@ -600,14 +618,42 @@ void particle_trail(int type, int fade, const vec &s, const vec &e)
 {
     vec v;
     float d = e.dist(s, v);
-    int steps = clamp(int(d*2), 1, maxtrail);
+    int steps = clamp(int(d*(type == PART_SMOKE ? 1.15f : 2.0f)), 1, maxtrail);
     v.div(steps);
     vec p = s;
     loopi(steps)
     {
         p.add(v);
-        vec tmp((float)(rnd(11)-5), (float)(rnd(11)-5), (float)(rnd(11)-5));
-        newparticle(p, tmp, rnd(fade)+fade, type);
+        vec tmp;
+        int lifetime = fade;
+        if(type == PART_SMOKE)
+        {
+            tmp = vec(float(rnd(31)-15), float(rnd(31)-15), float(8+rnd(28)));
+            lifetime = max(180, fade + rnd(max(fade/2, 1)));
+        }
+        else tmp = vec((float)(rnd(11)-5), (float)(rnd(11)-5), (float)(rnd(11)-5));
+        newparticle(p, tmp, lifetime, type);
+    }
+}
+
+void particle_water_splash(const vec &from, const vec &to)
+{
+    if(waterlevel <= -9999.0f || from.z <= waterlevel || to.z > waterlevel) return;
+    float denom = from.z - to.z;
+    if(denom <= 0.0001f) return;
+    float t = clamp((from.z-waterlevel)/denom, 0.0f, 1.0f);
+    vec delta(to);
+    delta.sub(from);
+    delta.mul(t);
+    vec surface(from);
+    surface.add(delta);
+    surface.z = waterlevel + 0.025f;
+    loopi(20)
+    {
+        float angle = float(rnd(360))*RAD;
+        float speed = 12.0f + float(rnd(36));
+        vec velocity(cosf(angle)*speed, sinf(angle)*speed, 55.0f+float(rnd(95)));
+        newparticle(surface, velocity, 320+rnd(360), PART_WATERSPRAY);
     }
 }
 
