@@ -1,10 +1,7 @@
-### Security Policy
+# Security
 
-To report a security vulnerability/problem in AssaultCube (client, server, website),
-including exploits which lead to the crash of the clients or servers in multiplayer mode,
-please create [an issue on GitHub](https://github.com/assaultcube/AC/issues) titled: **Security issue**
+Please report security vulnerabilities affecting iRx through the repository's **Security** tab using a private vulnerability report.
 
-For each reporter of the security issue a private project board will be created on GitHub, where he will be able to post the details for this and future security issues.
-A link to the private project board will be post in a comment for the issue.
+Do not publish exploit details, credentials, personal data, or weaponized proof-of-concept code in public issues.
 
-Thanks!
+Include the affected component (client, dedicated server, SDK, or build workflow), the relevant version or commit, the impact, and concise reproduction information. Reports will be reviewed by the project maintainers.
