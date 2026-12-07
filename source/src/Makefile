@@ -203,10 +203,10 @@ $(filter-out $(SERVER_OBJS),$(MASTER_OBJS)): CXXFLAGS += $(SERVER_INCLUDES)
 ifneq (,$(findstring MINGW,$(PLATFORM)))
 client: $(CLIENT_OBJS)
 	$(WINDRES) -I ../vcpp -i ../vcpp/assaultcube.rc -J rc -o ../vcpp/assaultcube.res -O coff
-	$(CXX) $(CXXFLAGS) -Wl,-Map=../../bin_win32/ac_client.map -o ../../bin_win32/ac_client.exe ../vcpp/assaultcube.res $(CLIENT_OBJS) $(CLIENT_LIBS)
+	$(CXX) $(CXXFLAGS) -Wl,-Map=../../bin_win32/iRx_Client.map -o ../../bin_win32/iRx_Client.exe ../vcpp/assaultcube.res $(CLIENT_OBJS) $(CLIENT_LIBS)
 
 server: $(SERVER_OBJS)
-	$(CXX) $(CXXFLAGS) -Wl,-Map=../../bin_win32/ac_server.map -o ../../bin_win32/ac_server.exe $(SERVER_OBJS) $(SERVER_LIBS)
+	$(CXX) $(CXXFLAGS) -Wl,-Map=../../bin_win32/iRx_Server.map -o ../../bin_win32/iRx_Server.exe $(SERVER_OBJS) $(SERVER_LIBS)
 
 master: $(MASTER_OBJS)
 	$(CXX) $(CXXFLAGS) -o ../../bin_win32/ac_master.exe $(MASTER_OBJS) $(SERVER_LIBS)
@@ -232,7 +232,7 @@ client_install: client
 
 server_install: server
 	install -d ../../bin_unix/
-	install -m755 ac_server ../../bin_unix/$(PLATFORM_PREFIX)_server
+	install -d ../../bin_linux\n\tinstall -m755 ac_server ../../bin_linux/iRx_Server
 #ifneq (,$(STRIP))
 #	$(STRIP) ../../bin_unix/$(PLATFORM_PREFIX)_server
 #endif
