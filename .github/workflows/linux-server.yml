@@ -109,8 +109,9 @@ jobs:
           cat > "$GITHUB_WORKSPACE/bin_linux/run_server.sh" <<'EOF'
           #!/usr/bin/env bash
           set -euo pipefail
-          cd "$(dirname "$(readlink -f "$0")")/.."
-          exec "$(dirname "$(readlink -f "$0")")/iRx_Server" "$@"
+          script_dir="$(cd "$(dirname "$0")" && pwd)"
+          cd "$script_dir"
+          exec "$script_dir/iRx_Server" "$@"
           EOF
           chmod 755 "$GITHUB_WORKSPACE/bin_linux/run_server.sh"
 
