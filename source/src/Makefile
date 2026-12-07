@@ -225,7 +225,7 @@ master: libenet $(MASTER_OBJS)
 
 client_install: client
 	install -d ../../bin_unix/
-	install -m755 iRx_Client ../../bin_unix/$(PLATFORM_PREFIX)_client
+	install -m755 iRx_Client ../../bin_unix/iRx_Client
 #ifneq (,$(STRIP))
 #	$(STRIP) ../../bin_unix/$(PLATFORM_PREFIX)_client
 #endif
