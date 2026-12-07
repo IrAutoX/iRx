@@ -9,13 +9,13 @@ LAUNCHERFILE=irx.desktop
 LAUNCHERTITLE="iRx v1.2dev"
 
 # Remove existing menuitem, if it exists:
-EXISTINGEXEC=`find "${LAUNCHERPATH}" -name "irx*" | xargs`
+EXISTINGEXEC=`find "${LAUNCHERPATH}" \( -name "irx*" -o -name "assaultcube*" \) | xargs`
 if [ "$EXISTINGEXEC" != "" ]; then
   echo "The following menuitem(s) currently exist:"
   echo "$EXISTINGEXEC"
   read -p "Would you like them all to be deleted? (y/N): " -r REPLY
   if [ "$REPLY" = "y" ] || [ "$REPLY" = "yes" ] || [ "$REPLY" = "Y" ] || [ "$REPLY" = "YES" ]; then
-    find "${LAUNCHERPATH}" -name "irx*" -delete
+    find "${LAUNCHERPATH}" \( -name "irx*" -o -name "assaultcube*" \) -delete
     echo "Deleted menuitems as requested." && echo ""
     exit 0
   else
