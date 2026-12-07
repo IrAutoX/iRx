@@ -406,7 +406,7 @@ struct signalbinder
         }
         free(symbols);
 
-        fatal("AssaultCube error (%d)", sig);
+        fatal("iRx error (%d)", sig);
 
     }
 
