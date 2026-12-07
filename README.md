@@ -1,52 +1,42 @@
-## What is AssaultCube?
-AssaultCube is a **FREE**, multiplayer, first-person shooter game, based on the
-[CUBE engine](http://cubeengine.com/cube.php).
+# iRx
 
-Taking place in realistic environments, with fast, arcade gameplay,
-it's addictive and fun!
+iRx is a multiplayer first-person shooter project with a native Windows client and dedicated servers for Windows and Linux.
 
-With efficient bandwidth usage, it's low-latency and can even run over a 56 Kbps
-connection. It's tiny too, weighing in at a lightweight about 50 MB package
-available for [Windows, Linux, Mac](https://assault.cubers.net/download.html).
-On the correct settings, it can even run on old hardware (Pentium III and above).
+## Components
 
-![screenshot](https://user-images.githubusercontent.com/7680684/69888836-9a931d80-12b3-11ea-8123-bbf06908a96f.jpg)
+- **iRx Client** — Windows 32-bit game client.
+- **iRx Server** — dedicated server for Windows and Linux.
+- **iRx SDK** — integration interfaces and supporting modules.
 
-## Features in a nutshell:
+## Build outputs
 
- * It's **FREE**.
- * Source code is available under a zlib-like open source license.
- * Low latency, it can even run across a 56 Kbps connection!
- * Lightweight size, only about 50 MB to download, plus additional maps
- average 20 KB each!
- * With the correct settings, it can run on old hardware
- (Pentium III and above).
- * Officially runs on most major systems (Windows: 2000/XP/Vista/7/8/10/11, Linux,
- macOS: 10.6+ 64-bit), and maybe even some
- [non-major ones](https://assault.cubers.net/docs/getstarted.html)?
- * Has a built in, in-game map editor to help players create their own maps and
- allows for co-operative editmode in realtime with others!
- * Features a single-player bot system.
- * Supports recording of your game by the "demo" system.
- * Contains many multiplayer game modes, including: Deathmatch, Survivor,
- Capture the Flag, Hunt the Flag, Keep the Flag, Pistol Frenzy, Last Swiss
- Standing & One-Shot One-Kill (plus team versions of these modes).
- * Comes pre-packaged with several dozen different maps!
+- Windows client: `bin_win32/iRx_Client.exe`
+- Windows dedicated server: `bin_win32/iRx_Server.exe`
+- Linux x86_64 dedicated server: `bin_linux/iRx_Server`
 
-## More info:
+The Linux server package includes its required non-system shared libraries in `bin_linux/lib`. The host system supplies glibc and its dynamic loader.
 
-Most of this README was directly copied from the
-[AssaultCube Homepage](https://assault.cubers.net), which should have everything
-you need in relation to AssaultCube.
+## Run
 
-## Contributing:
+Windows:
+- Start the client with `irx.bat`.
+- Start the dedicated server with `server.bat`.
 
-Learn [how to become a contributor and submit your own code](CONTRIBUTING.md)
+Linux:
+- Start the dedicated server from the repository root with `./server.sh`, or use `./bin_linux/run_server.sh` with the packaged server.
 
-## Redistribution:
+## Visual rendering
 
-You may redistribute AssaultCube in any way the license permits, such as the
-free unmodified distribution of AssaultCube's source and binaries. If you have
-any doubts, you can look at the
-[license](https://assault.cubers.net/docs/license.html).
+The client includes an optional GLSL post-processing pass. It applies subtle detail sharpening, restrained color grading, and vignette after the scene is rendered. It automatically falls back to the compatibility renderer when the required OpenGL shader extensions are unavailable.
 
+The in-game console variable `irx_postfx` controls the effect:
+- `irx_postfx 1` enables the enhancement.
+- `irx_postfx 0` disables it.
+
+## Compatibility and notices
+
+Legacy map, demo, network, and URI identifiers are retained where changing them would break compatibility. Third-party copyright and license notices are preserved; review the repository's existing notices before redistribution.
+
+## Repository
+
+Source code and build automation are maintained in this repository. See the workflow files under `.github/workflows/` for automated Windows and Linux builds.
