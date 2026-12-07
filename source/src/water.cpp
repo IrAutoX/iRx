@@ -72,6 +72,8 @@ COMMAND(setwatercolour, "si");
         float angle = v1*v2*0.1f/PI2 + t; \
         float s = angle - int(angle) - 0.5f; \
         s *= 8 - fabs(s)*16; \
+        float secondary = sinf((v1-v2)*0.11f - t*1.7f); \
+        s = s*0.72f + secondary*0.28f; \
         float h = effective_waveheight*0.5f*s; \
         varray::attrib<float>(v1, v2, v3+h); \
         body; \
@@ -84,7 +86,7 @@ COMMAND(setwatercolour, "si");
     })
 #define VERTWT(vertwt, defbody, body) \
     VERTWC(vertwt, defbody, { \
-        float duv = effective_waveheight*0.5f*v; \
+        float duv = effective_waveheight*(0.5f*v + 0.08f*cosf((v1-v2)*0.11f - t*1.7f)); \
         body; \
     })
 
