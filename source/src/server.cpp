@@ -3489,7 +3489,7 @@ void process(ENetPacket *packet, int sender, int chan)
         { // SV_CONNECT
             cl->acversion = getint(p);
             cl->acbuildtype = getint(p);
-            defformatstring(tags)(", AC: %d|%x", cl->acversion, cl->acbuildtype);
+            defformatstring(tags)(", iRxS: %d|%x", cl->acversion, cl->acbuildtype);
             getstring(text, p);
             filtertext(text, text, FTXT__PLAYERNAME, MAXNAMELEN);
             if(!text[0]) copystring(text, "unarmed");
@@ -3521,9 +3521,12 @@ void process(ENetPacket *packet, int sender, int chan)
             bool srvfull = numnonlocalclients() > scl.maxclients;
             bool srvprivate = sg->mastermode == MM_PRIVATE || sg->mastermode == MM_MATCH;
             bool matchreconnect = sg->mastermode == MM_MATCH && findscore(*cl, false);
-            if (cl->pubkeyhex[0]) {
+            if(cl->pubkeyhex[0])
                 concatformatstring(tags, ", pubkey: %s", cl->pubkeyhex);
-            }
+            if(cl->serial[0])
+                concatformatstring(tags, ", serial: %s", cl->serial);
+            else
+                concatstring(tags, ", serial: unavailable");
             int bl = 0, wl = nickblacklist.checkwhitelist(*cl);
             if(wl == NWL_PASS) concatstring(tags, ", nickname whitelist match");
             if(wl == NWL_UNLISTED) bl = nickblacklist.checkblacklist(cl->name);
@@ -5325,7 +5328,7 @@ void localservertoclient(int chan, uchar *buf, int len, bool demo) {}
 void fatal(const char *s, ...)
 {
     defvformatstring(msg,s,s);
-    defformatstring(out)("AssaultCube fatal error: %s", msg);
+    defformatstring(out)("iRx Server fatal error: %s", msg);
     xlog(ACLOG_ERROR, "%s", out);
     puts(out);
     cleanupserver();
