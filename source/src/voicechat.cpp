@@ -71,7 +71,6 @@ static bool test_mode = false;
 
 static uint16_t send_sequence = 0;
 
-VARP(voice_team_only, 0, 0, 1);
 SVARP(voice_ptt_bind, "Z");
 
 static int voice_network_state = -1;
@@ -764,7 +763,7 @@ static void send_voice_frame()
         packetdata[2] = (VOICE_PACKET_MAGIC >> 8) & 0xFF;
         packetdata[3] = VOICE_PACKET_MAGIC & 0xFF;
         packetdata[4] = sender & 0xFF;
-        packetdata[5] = (voice_team_only ? 1 : 0) | (test_mode ? 0x80 : 0);
+        packetdata[5] = test_mode ? 0x80 : 0;
         packetdata[6] = encoded_len & 0xFF;
         packetdata[7] = (encoded_len >> 8) & 0xFF;
         ENetPacket *packet = enet_packet_create(packetdata, VOICE_PACKET_HEADER + encoded_len, 0);
