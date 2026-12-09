@@ -639,7 +639,7 @@ static bool voiceclientmuted(int cn)
     return false;
 }
 
-static void sendvoicepacket(int sender, int mode, bool test, const uchar *data, int len)
+static void sendvoicepacket(int sender, bool test, const uchar *data, int len)
 {
     if(!voice_enabled || !valid_client(sender) || voiceclientmuted(sender) || len <= 0 || len > VOICE_MAX_FRAME)
         return;
@@ -652,7 +652,7 @@ static void sendvoicepacket(int sender, int mode, bool test, const uchar *data, 
     packetdata[3] = VOICE_PACKET_MAGIC & 0xFF;
 
     packetdata[4] = sender & 0xFF;
-    packetdata[5] = (mode & 0x01) | (test ? 0x80 : 0);
+    packetdata[5] = test ? 0x80 : 0;
 
     packetdata[6] = len & 0xFF;
     packetdata[7] = (len >> 8) & 0xFF;
@@ -675,7 +675,6 @@ static void sendvoicepacket(int sender, int mode, bool test, const uchar *data, 
             if(i == sender) continue;
             if(clients[i]->type != ST_TCPIP) continue;
             if(!clients[i]->isauthed) continue;
-            if(mode == 1 && clients[i]->team != clients[sender]->team) continue;
             sendpacket(i, 1, packet);
         }
     }
@@ -3426,18 +3425,17 @@ void process(ENetPacket *packet, int sender, int chan)
     {
         int voice_sender = int(data[4]);
         int voice_flags = int(data[5]);
-        int voice_mode = voice_flags & 0x01;
         bool voice_test = (voice_flags & 0x80) != 0;
         int voice_len = int(data[6]) | (int(data[7]) << 8);
 
         if(voice_sender != sender ||
-           (voice_flags & 0x7E) != 0 ||
+           (voice_flags & 0x7F) != 0 ||
            voice_len <= 0 ||
            voice_len > VOICE_MAX_FRAME ||
            packet->dataLength != 8 + voice_len)
             return;
 
-        sendvoicepacket(sender, voice_mode, voice_test, data + 8, voice_len);
+        sendvoicepacket(sender, voice_test, data + 8, voice_len);
         return;
     }
 }
