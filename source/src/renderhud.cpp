@@ -1464,7 +1464,7 @@ static void voice_box(const char *name, const char *team_label, int team, int x,
     const float team_b = team == TEAM_RVSF ? 0.95f : 0.16f;
 
     glDisable(GL_TEXTURE_2D);
-    glColor4f(team_r, team_g, team_b, 0.28f);
+    glColor4f(team_r, team_g, team_b, 0.80f);
     glBegin(GL_QUADS);
     glVertex2f(x, y);
     glVertex2f(x + boxw, y);
@@ -1501,7 +1501,7 @@ static void voice_box(const char *name, const char *team_label, int team, int x,
     const float name_scale = min(0.32f, float(text_area_width) / float(measured_name_width));
     const int rendered_name_width = int(measured_name_width * name_scale);
     const int name_x = x + text_left + (text_area_width - rendered_name_width) / 2;
-    vtext(name, name_x, y + 25, name_scale, 240, 244, 250, 255);
+    vtext(name, name_x, y + 20, name_scale, 240, 244, 250, 255);
 
     const bool local = strcmp(team_label, "YOU") == 0;
     const int team_width = text_width(team_label);
