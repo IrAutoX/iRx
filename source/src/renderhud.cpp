@@ -1519,8 +1519,6 @@ void voicechat_render()
     if(!player1)
         return;
 
-    const int local_active = (voicechat_is_ptt() && voicechat_is_speaking()) || (voicechat_test_mode() && voicechat_is_remote_speaking(player1->clientnum));
-
     const int max_visible_speakers = 6;
     int speakers[max_visible_speakers];
     int speaker_count = 0, total_speakers = 0;
