@@ -1432,48 +1432,33 @@ static void vtext(const char *s, int x, int y, float scale, int r, int g, int b,
     glPopMatrix();
 }
 
-static void draw_voice_mic(int x, int y, bool active)
+static Texture *voice_red_team_icon = NULL;
+static Texture *voice_blue_team_icon = NULL;
+static Texture *voice_dead_icon = NULL;
+
+static Texture *get_voice_team_icon(int team)
 {
-    const float cx = x + 34, top = y + 12;
-    if(active) glColor4f(1.0f, 0.78f, 0.16f, 1.0f);
-    else glColor4f(0.88f, 0.92f, 1.0f, 0.92f);
-
-    glLineWidth(2.4f);
-    glBegin(GL_LINE_LOOP);
-    glVertex2f(cx - 5, top + 5);
-    glVertex2f(cx - 5, top + 19);
-    glVertex2f(cx - 3, top + 24);
-    glVertex2f(cx, top + 26);
-    glVertex2f(cx + 3, top + 24);
-    glVertex2f(cx + 5, top + 19);
-    glVertex2f(cx + 5, top + 5);
-    glVertex2f(cx + 3, top + 1);
-    glVertex2f(cx - 3, top + 1);
-    glEnd();
-
-    glBegin(GL_LINE_STRIP);
-    glVertex2f(cx - 12, top + 15);
-    glVertex2f(cx - 12, top + 21);
-    glVertex2f(cx - 8, top + 28);
-    glVertex2f(cx, top + 31);
-    glVertex2f(cx + 8, top + 28);
-    glVertex2f(cx + 12, top + 21);
-    glVertex2f(cx + 12, top + 15);
-    glEnd();
-
-    glBegin(GL_LINES);
-    glVertex2f(cx, top + 31);
-    glVertex2f(cx, top + 38);
-    glVertex2f(cx - 8, top + 38);
-    glVertex2f(cx + 8, top + 38);
-    glEnd();
-    glLineWidth(1.0f);
+    if(team == TEAM_CLA)
+    {
+        if(!voice_red_team_icon)
+            voice_red_team_icon = textureload("packages/misc/t.png", 3);
+        return voice_red_team_icon;
+    }
+    if(team == TEAM_RVSF)
+    {
+        if(!voice_blue_team_icon)
+            voice_blue_team_icon = textureload("packages/misc/ct.png", 3);
+        return voice_blue_team_icon;
+    }
+    return NULL;
 }
 
-static void voice_box(const char *name, const char *team_label, int team, int x, int y, bool active)
+static void voice_box(const char *name, const char *team_label, int team, int x, int y, bool active, bool dead)
 {
-    const int boxw = 245;
+    const int boxw = 310;
     const int boxh = 66;
+    const int icon_size = 64;
+    const int text_left = dead ? 140 : 72;
 
     glDisable(GL_TEXTURE_2D);
     glColor4f(0.008f, 0.01f, 0.016f, 0.92f);
@@ -1492,8 +1477,21 @@ static void voice_box(const char *name, const char *team_label, int team, int x,
     glVertex2f(x, y + boxh);
     glEnd();
 
-    draw_voice_mic(x, y, active);
     glEnable(GL_TEXTURE_2D);
+    glColor4ub(255, 255, 255, 255);
+
+    Texture *team_icon = get_voice_team_icon(team);
+    if(dead)
+    {
+        if(!voice_dead_icon)
+            voice_dead_icon = textureload("packages/misc/hs.png", 3);
+        if(voice_dead_icon)
+            drawicon(voice_dead_icon, x + 2, y + 1, icon_size, 0, 0, 1.0f);
+        if(team_icon)
+            drawicon(team_icon, x + 68, y + 1, icon_size, 0, 0, 1.0f);
+    }
+    else if(team_icon)
+        drawicon(team_icon, x + 34, y + 1, icon_size, 0, 0, 1.0f);
 
     int name_r = 235, name_g = 240, name_b = 250;
     if(team == TEAM_RVSF)
@@ -1514,18 +1512,19 @@ static void voice_box(const char *name, const char *team_label, int team, int x,
         name_g = name_g * 3 / 4;
         name_b = name_b * 3 / 4;
     }
-    const int text_area_width = boxw - 84;
+
+    const int text_area_width = boxw - text_left - 12;
     const int measured_name_width = max(1, text_width(name));
     const float name_scale = min(0.38f, float(text_area_width) / float(measured_name_width));
     const int rendered_name_width = int(measured_name_width * name_scale);
-    const int name_x = x + 72 + (text_area_width - rendered_name_width) / 2;
+    const int name_x = x + text_left + (text_area_width - rendered_name_width) / 2;
     vtext(name, name_x, y + 31, name_scale, name_r, name_g, name_b, 255);
 
     const bool local = strcmp(team_label, "YOU") == 0;
     const int team_width = text_width(team_label);
     const float team_scale = 0.25f;
     const int rendered_team_width = int(team_width * team_scale);
-    const int team_x = x + 72 + (text_area_width - rendered_team_width) / 2;
+    const int team_x = x + text_left + (text_area_width - rendered_team_width) / 2;
     vtext(team_label, team_x, y + 51, team_scale, local ? 255 : 170, local ? 210 : 190, local ? 80 : 210, 230);
 }
 
@@ -1579,7 +1578,7 @@ void voicechat_render()
 
     pushfont("default");
 
-    const int x = min(VIRTW - 261, max(16, (VIRTW / 2) - 450 + int(VIRTW * 0.25f)));
+    const int x = min(VIRTW - 326, max(16, (VIRTW / 2) - 450 + int(VIRTW * 0.25f)));
     const int y = VIRTH - 105;
     const int spacing = 74;
 
@@ -1596,7 +1595,8 @@ void voicechat_render()
                 player1->team,
                 x,
                 box_y,
-                local_active
+                local_active,
+                player1->state == CS_DEAD
             );
         }
         else
@@ -1612,7 +1612,8 @@ void voicechat_render()
                 d->team,
                 x,
                 box_y,
-                true
+                true,
+                d->state == CS_DEAD
             );
         }
     }
