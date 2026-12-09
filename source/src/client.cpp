@@ -6,7 +6,6 @@
 
 extern const char *getplayerserial();
 extern void setsvar(const char *name, const char *value, bool dofunc);
-extern int voice_team_only;
 extern char *voice_ptt_bind;
 
 SVAR(player_serial, "");
@@ -48,18 +47,6 @@ COMMANDF(serialmenu, "", ()
     showmenu("Player Identity");
 });
 
-COMMANDF(voicechat_mode, "i", (int *mode)
-{
-    voice_team_only = clamp(*mode, 0, 1);
-    conoutf("VoiceChat: mode set to %s", voice_team_only ? "team-only" : "global");
-});
-
-COMMANDF(voicechat_toggle_mode, "", ()
-{
-    voice_team_only = !voice_team_only;
-    conoutf("VoiceChat: quick switch -> %s", voice_team_only ? "team-only" : "global");
-});
-
 COMMANDF(voicechat_bind, "s", (char *key)
 {
     if(!key || !key[0]) return;
@@ -94,9 +81,8 @@ COMMANDF(voicechat_status, "", ()
 {
     const int selected = voicechat_capture_device_selected();
     const char *device = selected < 0 ? "System default" : voicechat_capture_device_name(selected);
-    conoutf("VoiceChat: %s | mode: %s | PTT: %s | test: %s | microphone: %s",
+    conoutf("VoiceChat: %s | PTT: %s | test: %s | microphone: %s",
         voicechat_is_initialized() ? "initialized" : "not initialized",
-        voice_team_only ? "team-only" : "global",
         voice_ptt_bind && voice_ptt_bind[0] ? voice_ptt_bind : "unbound",
         voicechat_test_mode() ? "on" : "off",
         device ? device : "unavailable");
@@ -141,17 +127,10 @@ COMMANDF(voicechatmenu, "", ()
     void *menu = addmenu("Voice Chat", "Voice Chat", true);
     menureset(menu);
 
-    const char *mode = voice_team_only ? "Team-only" : "Global";
     const char *bind = voice_ptt_bind && voice_ptt_bind[0] ? voice_ptt_bind : "Unbound";
     const bool testing = voicechat_test_mode();
 
-    menuheader(menu, newstring("VOICE CHAT"), newstring("Opus voice settings and diagnostics"), true);
-
-    defformatstring(status)("Mode: %s", mode);
-    menuitemowned(menu, status, "", "Current voice routing mode");
-    menuitemowned(menu, "Use Global", "voicechat_mode 0; voicechatmenu", "Send voice to all players");
-    menuitemowned(menu, "Use Team-only", "voicechat_mode 1; voicechatmenu", "Send voice only to teammates");
-    menuitemowned(menu, voice_team_only ? "Quick Switch: Global" : "Quick Switch: Team-only", "voicechat_toggle_mode; voicechatmenu", "Instantly switch between global and team voice");
+    menuheader(menu, newstring("VOICE CHAT"), newstring("Global Opus voice settings and diagnostics"), true);
 
     defformatstring(bindlabel)("PTT key: %s", bind);
     menuitemowned(menu, bindlabel, "", "Current push-to-talk binding");
@@ -735,13 +714,12 @@ case ENET_EVENT_TYPE_RECEIVE:
         {
             int sender = int(data[4]);
             int voice_flags = int(data[5]);
-            int voice_mode = voice_flags & 0x01;
             bool voice_test = (voice_flags & 0x80) != 0;
             int len = int(data[6]) | (int(data[7]) << 8);
 
             if(sender >= 0 &&
                sender < 256 &&
-               (voice_flags & 0x7E) == 0 &&
+               (voice_flags & 0x7F) == 0 &&
                (sender != getclientnum() || voice_test) &&
                len > 0 &&
                len <= VOICE_MAX_FRAME &&
