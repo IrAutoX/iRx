@@ -1453,15 +1453,18 @@ static Texture *get_voice_team_icon(int team)
     return NULL;
 }
 
-static void voice_box(const char *name, const char *team_label, int team, int x, int y, bool active, bool dead)
+static void voice_box(const char *name, const char *team_label, int team, int x, int y, bool dead)
 {
-    const int boxw = 310;
-    const int boxh = 66;
-    const int icon_size = 64;
-    const int text_left = dead ? 140 : 72;
+    const int boxw = 250;
+    const int boxh = 52;
+    const int icon_size = 48;
+    const int text_left = dead ? 104 : 54;
+    const float team_r = team == TEAM_CLA ? 0.92f : team == TEAM_RVSF ? 0.12f : 0.16f;
+    const float team_g = team == TEAM_RVSF ? 0.42f : 0.12f;
+    const float team_b = team == TEAM_RVSF ? 0.95f : 0.16f;
 
     glDisable(GL_TEXTURE_2D);
-    glColor4f(0.008f, 0.01f, 0.016f, 0.92f);
+    glColor4f(team_r, team_g, team_b, 0.28f);
     glBegin(GL_QUADS);
     glVertex2f(x, y);
     glVertex2f(x + boxw, y);
@@ -1469,7 +1472,7 @@ static void voice_box(const char *name, const char *team_label, int team, int x,
     glVertex2f(x, y + boxh);
     glEnd();
 
-    glColor4f(1.0f, 1.0f, 1.0f, 0.22f);
+    glColor4f(team_r, team_g, team_b, 0.82f);
     glBegin(GL_LINE_LOOP);
     glVertex2f(x, y);
     glVertex2f(x + boxw, y);
@@ -1486,46 +1489,26 @@ static void voice_box(const char *name, const char *team_label, int team, int x,
         if(!voice_dead_icon)
             voice_dead_icon = textureload("packages/misc/hs.png", 3);
         if(voice_dead_icon)
-            drawicon(voice_dead_icon, x + 2, y + 1, icon_size, 0, 0, 1.0f);
+            drawicon(voice_dead_icon, x + 1, y + 2, icon_size, 0, 0, 1.0f);
         if(team_icon)
-            drawicon(team_icon, x + 68, y + 1, icon_size, 0, 0, 1.0f);
+            drawicon(team_icon, x + 51, y + 2, icon_size, 0, 0, 1.0f);
     }
     else if(team_icon)
-        drawicon(team_icon, x + 34, y + 1, icon_size, 0, 0, 1.0f);
+        drawicon(team_icon, x + 26, y + 2, icon_size, 0, 0, 1.0f);
 
-    int name_r = 235, name_g = 240, name_b = 250;
-    if(team == TEAM_RVSF)
-    {
-        name_r = 65;
-        name_g = 155;
-        name_b = 255;
-    }
-    else if(team == TEAM_CLA)
-    {
-        name_r = 255;
-        name_g = 75;
-        name_b = 75;
-    }
-    if(!active)
-    {
-        name_r = name_r * 3 / 4;
-        name_g = name_g * 3 / 4;
-        name_b = name_b * 3 / 4;
-    }
-
-    const int text_area_width = boxw - text_left - 12;
+    const int text_area_width = boxw - text_left - 10;
     const int measured_name_width = max(1, text_width(name));
-    const float name_scale = min(0.38f, float(text_area_width) / float(measured_name_width));
+    const float name_scale = min(0.32f, float(text_area_width) / float(measured_name_width));
     const int rendered_name_width = int(measured_name_width * name_scale);
     const int name_x = x + text_left + (text_area_width - rendered_name_width) / 2;
-    vtext(name, name_x, y + 31, name_scale, name_r, name_g, name_b, 255);
+    vtext(name, name_x, y + 25, name_scale, 240, 244, 250, 255);
 
     const bool local = strcmp(team_label, "YOU") == 0;
     const int team_width = text_width(team_label);
-    const float team_scale = 0.25f;
+    const float team_scale = 0.21f;
     const int rendered_team_width = int(team_width * team_scale);
     const int team_x = x + text_left + (text_area_width - rendered_team_width) / 2;
-    vtext(team_label, team_x, y + 51, team_scale, local ? 255 : 170, local ? 210 : 190, local ? 80 : 210, 230);
+    vtext(team_label, team_x, y + 41, team_scale, local ? 255 : 190, local ? 210 : 205, local ? 80 : 220, 230);
 }
 
 void voicechat_render()
@@ -1578,9 +1561,9 @@ void voicechat_render()
 
     pushfont("default");
 
-    const int x = min(VIRTW - 326, max(16, (VIRTW / 2) - 450 + int(VIRTW * 0.25f)));
-    const int y = VIRTH - 105;
-    const int spacing = 74;
+    const int x = min(VIRTW - 266, max(16, (VIRTW / 2) - 450 + int(VIRTW * 0.25f)));
+    const int y = VIRTH - 78;
+    const int spacing = 58;
 
     for(int i = 0; i < speaker_count; ++i)
     {
@@ -1595,7 +1578,6 @@ void voicechat_render()
                 player1->team,
                 x,
                 box_y,
-                local_active,
                 player1->state == CS_DEAD
             );
         }
@@ -1612,7 +1594,6 @@ void voicechat_render()
                 d->team,
                 x,
                 box_y,
-                true,
                 d->state == CS_DEAD
             );
         }
