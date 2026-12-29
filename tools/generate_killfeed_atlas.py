@@ -24,14 +24,27 @@ def bake(path, size):
     tiles = []
     for c in codes:
         mask, (left, top) = font.getmask2(chr(c), mode="L", anchor="ls")
+        # FreeType's mask can contain large transparent margins (especially
+        # the icon font). Pack only actual ink and preserve the original
+        # bearing/advance so text layout stays correct.
         w, h = mask.size
+        tile = Image.frombytes("L", (w, h), bytes(mask)) if w and h else None
+        bounds = tile.getbbox() if tile is not None else None
+        if bounds:
+            left += bounds[0]
+            top += bounds[1]
+            tile = tile.crop(bounds)
+            w, h = tile.size
+        else:
+            tile = None
+            w = h = 0
         if w + 4 > width:
             raise ValueError(f"glyph U+{c:04X} too wide")
         if x + w + 2 > width:
             x, y, row = 2, y + row + 4, 0
         glyphs.append((c, x, y, w, h, left, top, round(font.getlength(chr(c))*64)))
-        if w and h:
-            tiles.append((Image.frombytes("L", (w, h), bytes(mask)), x, y))
+        if tile is not None:
+            tiles.append((tile, x, y))
         x += w + 4
         row = max(row, h)
     height = 1 << (y + row + 2 - 1).bit_length()

@@ -172,7 +172,7 @@ static KFColor teamcolor(int team, bool background)
 
 static const kfatlas::Atlas *const fonts[] =
 {
-    &kfatlas::bicubik, &kfatlas::spielarcade, &kfatlas::uncage, &kfatlas::zvezda, &kfatlas::icons
+    &kfatlas::bicubik, &kfatlas::spielarcade, &kfatlas::zvezda, &kfatlas::uncage, &kfatlas::icons
 };
 static GLuint atlastextures[5] = {0};
 
@@ -245,23 +245,60 @@ static const kfatlas::Glyph *glyph(const kfatlas::Atlas &a, unsigned c)
     return g ? g : findglyph(a,'?');
 }
 
-static float atlaswidth(int font, const char *s, float px)
+// Measure actual bitmap extents as well as pen advances, including negative
+// bearings and italic overhang. These exact bounds drive the panel layout.
+struct KFTextBounds
+{
+    float left, right, top, bottom;
+    bool ink;
+    KFTextBounds() : left(0), right(0), top(0), bottom(0), ink(false) {}
+    float width() const { return right-left; }
+};
+
+static KFTextBounds textbounds(int font, const char *s, float px)
 {
     const kfatlas::Atlas &a = *fonts[font];
-    float width = 0;
+    const float scale = px/a.size;
+    KFTextBounds b;
+    float pen=0;
     while(*s)
     {
-        const kfatlas::Glyph *g = glyph(a,nextcode(s));
-        if(g) width += g->advance64/64.0f;
+        const kfatlas::Glyph *g=glyph(a,nextcode(s));
+        if(!g) continue;
+        if(g->w && g->h)
+        {
+            b.left=min(b.left,pen+g->left*scale);
+            b.right=max(b.right,pen+(g->left+g->w)*scale);
+            const float top=g->top*scale, bottom=(g->top+g->h)*scale;
+            b.top=b.ink?min(b.top,top):top;
+            b.bottom=b.ink?max(b.bottom,bottom):bottom;
+            b.ink=true;
+        }
+        pen+=g->advance64*scale/64.0f;
+        b.right=max(b.right,pen);
     }
-    return width*px/a.size;
+    return b;
+}
+
+static void glyphquad(const kfatlas::Atlas &a, const kfatlas::Glyph &g,
+                      float x,float y,float w,float h)
+{
+    if(!g.w || !g.h) return;
+    const float u0=float(g.x)/a.width, v0=float(g.y)/a.height;
+    const float u1=float(g.x+g.w)/a.width, v1=float(g.y+g.h)/a.height;
+    glTexCoord2f(u0,v0); glVertex2f(x,y);
+    glTexCoord2f(u1,v0); glVertex2f(x+w,y);
+    glTexCoord2f(u1,v1); glVertex2f(x+w,y+h);
+    glTexCoord2f(u0,v1); glVertex2f(x,y+h);
 }
 
 static void atlastext(int font, const char *s, float x, float center, float px, KFColor color, float alpha)
 {
     const kfatlas::Atlas &a = *fonts[font];
     const float scale = px/a.size;
-    float base = center + (a.ascent-a.descent)*scale*0.5f;
+    const KFTextBounds b=textbounds(font,s,px);
+    const float base=center-(b.top+b.bottom)*0.5f;
+    x-=b.left;
     glBindTexture(GL_TEXTURE_2D, atlastextures[font]);
     glColor4f(color.r,color.g,color.b,alpha);
     glBegin(GL_QUADS);
@@ -269,14 +306,7 @@ static void atlastext(int font, const char *s, float x, float center, float px, 
     {
         const kfatlas::Glyph *g = glyph(a,nextcode(s));
         if(!g) continue;
-        float x0=x+g->left*scale, y0=base+g->top*scale;
-        float x1=x0+g->w*scale, y1=y0+g->h*scale;
-        float u0=float(g->x)/a.width, v0=float(g->y)/a.height;
-        float u1=float(g->x+g->w)/a.width, v1=float(g->y+g->h)/a.height;
-        glTexCoord2f(u0,v0); glVertex2f(x0,y0);
-        glTexCoord2f(u1,v0); glVertex2f(x1,y0);
-        glTexCoord2f(u1,v1); glVertex2f(x1,y1);
-        glTexCoord2f(u0,v1); glVertex2f(x0,y1);
+        glyphquad(a,*g,x+g->left*scale,base+g->top*scale,g->w*scale,g->h*scale);
         x += g->advance64*scale/64.0f;
     }
     glEnd();
@@ -284,8 +314,36 @@ static void atlastext(int font, const char *s, float x, float center, float px, 
 
 static void shadowtext(int font, const char *s, float x, float y, float px, KFColor color, float alpha)
 {
-    atlastext(font,s,x+1,y+1,px,KFColor(0x1F1F1F),alpha*0.65f);
+    atlastext(font,s,x+1,y+1,px,KFColor(0x1F1F1F),alpha*0.85f);
     atlastext(font,s,x,y,px,color,alpha);
+}
+
+// Icons are images, not letters. Fit their trimmed ink into the designated
+// slot without using font baselines, advances or transparent side bearings.
+struct KFIcon
+{
+    const kfatlas::Glyph *g;
+    float w,h;
+    KFIcon() : g(NULL), w(0), h(0) {}
+    KFIcon(const char *s,float maxw,float maxh) : g(glyph(*fonts[4],(unsigned char)*s)), w(0), h(0)
+    {
+        if(!g || !g->w || !g->h) return;
+        const float scale=min(maxw/g->w,maxh/g->h);
+        w=g->w*scale;
+        h=g->h*scale;
+    }
+};
+
+static void drawicon(const KFIcon &icon,float x,float cy,float alpha)
+{
+    if(!icon.g || !icon.w || !icon.h) return;
+    glBindTexture(GL_TEXTURE_2D,atlastextures[4]);
+    glBegin(GL_QUADS);
+    glColor4f(0.08f,0.08f,0.08f,alpha*0.85f);
+    glyphquad(*fonts[4],*icon.g,x+1,cy-icon.h/2+1,icon.w,icon.h);
+    glColor4f(1,1,1,alpha);
+    glyphquad(*fonts[4],*icon.g,x,cy-icon.h/2,icon.w,icon.h);
+    glEnd();
 }
 
 // Rounded horizontal gradient, using the supplied panel's colors.
@@ -316,8 +374,8 @@ static void panel(float x,float y,float w,float h,float r,KFColor a,KFColor b,fl
 
 static const char *weaponicon(int weapon)
 {
-    // One supplied category glyph for every native engine weapon; the actual
-    // engine weapon title is rendered separately, not replaced with the CS weapon name.
+    // One supplied category glyph for every native engine weapon.
+    // The kill feed intentionally renders silhouettes only, not weapon names.
     switch(weapon)
     {
         case GUN_KNIFE: return "j";
@@ -366,51 +424,57 @@ void killfeed_render()
     const int font = killfeedfont;
     if(entries.length() && loadatlas(font) && loadatlas(4))
     {
-        const float u = VIRTH/1080.0f*killfeedscale/100.0f;
-        const float pad=8*u, gap=4*u, height=28*u;
-        float y=50*u;
-        for(int i=0;i<entries.length();++i)
+        // Original iRx anchor: right side, centered vertically above the
+        // crosshair area. Keep it independent of the minimap and UI scale.
+        const float u = min(VIRTH/1800.0f*killfeedscale/80.0f, VIRTW/720.0f);
+        const float pad=15*u, gap=10*u, height=70*u;
+        const float margin=18.0f;
+        const float maxwidth=min(740*u,VIRTW*0.78f);
+        float y=VIRTH/2-125;
+        int shown=0;
+        // Match the old HUD's three visible rows, newest at the top.
+        for(int i=entries.length()-1;i>=0 && shown<3;--i)
         {
             const killfeedentry &e=entries[i];
             unsigned age=unsigned(totalmillis-e.millis);
             if(age>=6000) continue;
-            float alpha=min(1.0f,age/200.0f)*min(1.0f,(6000-age)/200.0f);
-            float slide=1.0f-min(1.0f,age/300.0f);
-            float ty=y+10*u*slide*slide*slide;
-            const char *icon=e.suicide ? "C" : weaponicon(e.weapon);
-            const char *weapon=!e.suicide && valid_weapon(e.weapon) ? guns[e.weapon].title : "";
+            const float alpha=min(1.0f,age/200.0f)*min(1.0f,(6000-age)/200.0f);
+            const float slide=1.0f-min(1.0f,age/300.0f);
+            const float ty=y+8*u*slide*slide*slide;
             const char *killer=e.suicide ? "" : e.killer;
-            float namepx=16*u, labelpx=11*u, iconpx=40*u;
-            float kw=atlaswidth(font,killer,namepx), vw=atlaswidth(font,e.victim,namepx);
-            float iw=atlaswidth(4,icon,iconpx), ww=atlaswidth(font,weapon,labelpx);
-            float hw=e.headshot ? atlaswidth(4,"D",42*u) : 0;
-            float fixed=2*pad+iw+ww+hw+gap*(2+(*killer?1:0)+(*weapon?1:0)+(e.headshot?1:0));
-            float available=max(1.0f,min(VIRTW-100*u, VIRTW*0.75f)-fixed);
-            if(kw+vw>available)
-            {
-                float scale=available/(kw+vw);
-                kw*=scale; vw*=scale; namepx*=scale;
-            }
-            float w=fixed+kw+vw;
-            float x=VIRTW-50*u-w, cy=ty+height/2;
+            const KFIcon weapon(e.suicide ? "C" : weaponicon(e.weapon),116*u,42*u);
+            const KFIcon hs=e.headshot ? KFIcon("D",42*u,42*u) : KFIcon();
+            float namepx=39*u;
+            const KFTextBounds k=textbounds(font,killer,namepx), v=textbounds(font,e.victim,namepx);
+            float kw=k.width(), vw=v.width();
+            const float fixed=2*pad+weapon.w+hs.w+gap*(1+(*killer?1:0)+(e.headshot?1:0));
+            const float available=max(1.0f,maxwidth-fixed);
+            const float nameheight=max(k.bottom-k.top,v.bottom-v.top);
+            const float fitwidth=kw+vw>available ? available/(kw+vw) : 1.0f;
+            const float fitheight=nameheight>height-2*pad ? (height-2*pad)/nameheight : 1.0f;
+            const float namescale=min(fitwidth,fitheight);
+            kw*=namescale; vw*=namescale; namepx*=namescale;
+            const float contentw=fixed+kw+vw;
+            const float w=max(260*u,contentw);
+            const float x=VIRTW-margin-w, cy=ty+height/2;
             KFColor ka=teamcolor(e.killerteam,false), va=teamcolor(e.victimteam,false);
             KFColor kb=teamcolor(e.killerteam,true), vb=teamcolor(e.victimteam,true);
             glDisable(GL_TEXTURE_2D);
             if(e.local)
             {
-                panel(x,ty,w,height,3*u,ka,va,alpha);
-                panel(x+2*u,ty+2*u,w-4*u,height-4*u,1*u,kb,vb,alpha);
+                panel(x,ty,w,height,5*u,ka,va,alpha);
+                panel(x+2*u,ty+2*u,w-4*u,height-4*u,3*u,kb,vb,alpha);
             }
-            else panel(x,ty,w,height,3*u,kb,vb,alpha);
+            else panel(x,ty,w,height,5*u,kb,vb,alpha);
             glEnable(GL_TEXTURE_2D);
-            float tx=x+pad;
+            float tx=x+pad+(w-contentw)*0.5f;
             if(*killer) { shadowtext(font,killer,tx,cy,namepx,ka,alpha); tx+=kw+gap; }
-            shadowtext(4,icon,tx,cy,iconpx,KFColor(0xFFFFFF),alpha);
-            tx+=iw+gap;
-            if(*weapon) { shadowtext(font,weapon,tx,cy,labelpx,KFColor(0xFFFFFF),alpha); tx+=ww+gap; }
-            if(e.headshot) { shadowtext(4,"D",tx,cy,42*u,KFColor(0xFFFFFF),alpha); tx+=hw+gap; }
+            drawicon(weapon,tx,cy,alpha);
+            tx+=weapon.w+gap;
+            if(e.headshot) { drawicon(hs,tx,cy,alpha); tx+=hs.w+gap; }
             shadowtext(font,e.victim,tx,cy,namepx,va,alpha);
-            y+=height+3*u;
+            y+=height+7*u;
+            ++shown;
         }
     }
     glMatrixMode(GL_MODELVIEW);

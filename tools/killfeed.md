@@ -1,7 +1,8 @@
 # Embedded DeathNotice atlas
 
 The native OpenGL kill feed uses the supplied plugin's colors, gradient, spacing,
-six-slot queue and six-second lifetime. The existing iRx logo is retained.
+six-slot queue and six-second lifetime. The three newest entries are displayed
+using the original iRx anchor (right margin 18, y = VIRTH/2 - 125). The existing iRx logo is retained.
 All four supplied text faces and the icon face are embedded as zlib-compressed
 alpha bitmap atlases in `source/src/killfeed_atlas.h`. No TTF, PNG, web engine
 or Noesis dependency is needed at runtime.
@@ -16,10 +17,12 @@ Verify the atlas with any C++ compiler and zlib:
     g++ -std=c++98 tools/test_killfeed_atlas.cpp -lz -o atlas-test
     ./atlas-test
 
-Console settings: `killfeedfont 0..3` (Bicubik, Spielarcade, Uncage, Zvezda);
+Console settings: `killfeedfont 0..3` (Bicubik, Spielarcade, Zvezda, Uncage (default));
 `killfeedscale 50..150` (percent, default 80). Verdana is not included in the
-provided bundle. Native weapon titles preserve the actual iRx weapon identity;
+provided bundle. Weapon names are intentionally hidden;
 the supplied icon face contains category silhouettes, not unique iRx models.
+The generator trims transparent glyph margins and the renderer aspect-fits
+weapon and headshot silhouettes independently inside each larger panel.
 Unknown/death and suicide use the world glyph. The victim is shown once for
 suicide. Multiplayer death packets provide a gib flag, not independent
 headshot/smoke/noscope/penetration/blind flags; grenade and self-kill do not

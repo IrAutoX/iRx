@@ -18,6 +18,21 @@ int main()
             const kfatlas::Glyph &g=a.glyphs[j];
             assert(!j || g.code>a.glyphs[j-1].code);
             assert(g.x>=0 && g.y>=0 && g.w>=0 && g.h>=0 && g.x+g.w<=a.width && g.y+g.h<=a.height);
+            if(g.w && g.h)
+            {
+                bool left=false,right=false,top=false,bottom=false;
+                for(int y=0;y<g.h;y++)
+                {
+                    left |= pixels[(g.y+y)*a.width+g.x]!=0;
+                    right |= pixels[(g.y+y)*a.width+g.x+g.w-1]!=0;
+                }
+                for(int x=0;x<g.w;x++)
+                {
+                    top |= pixels[g.y*a.width+g.x+x]!=0;
+                    bottom |= pixels[(g.y+g.h-1)*a.width+g.x+x]!=0;
+                }
+                assert(left && right && top && bottom);
+            }
         }
         const char *required=i==4?"jy nkxrbhsCD!#$%":"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789?";
         for(const char *p=required;*p;p++)
