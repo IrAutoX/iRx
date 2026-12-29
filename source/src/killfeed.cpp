@@ -182,8 +182,8 @@ void killfeed_render()
     const int boxh=54;
     const int img=42;
     const int gap=7;
-    const int maxw=520;
-    const int minw=230;
+    const int maxw=560;
+    const int minw=250;
     const int textmax=maxw-img-28;
 
     int y=VIRTH/2-125;
@@ -212,7 +212,8 @@ void killfeed_render()
         int bx=VIRTW-18-maxw+int(slide);
         int by=y;
 
-        defformatstring(display)("%s  ->  %s%s",e.killer,e.victim,e.special?"  *":"");
+        const char *weaponname = valid_weapon(e.weapon) ? gunnames[e.weapon] : "unknown";
+        defformatstring(display)("%s   %s   %s%s",e.killer,weaponname,e.victim,e.special?"   HEADSHOT":"");
 
         int tw=int(float(text_width(display))*ts);
 
@@ -286,7 +287,7 @@ void killfeed_render()
         ktext(display,tx+2,ty+2,ts,0,0,0,int(255*alpha));
 
         if(e.special)
-            ktext(display,tx,ty,ts,255,185,35,int(255*alpha));
+            ktext(display,tx,ty,ts,255,205,90,int(255*alpha));
         else
             ktext(display,tx,ty,ts,255,255,255,int(255*alpha));
 
