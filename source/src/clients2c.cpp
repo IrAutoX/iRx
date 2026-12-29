@@ -643,8 +643,11 @@ void parsemessages(int cn, playerent *d, ucharbuf &p, bool demo = false)
                 if(m_arena && !localwrongmap)
                 {
                     if(curpeer) closemenu(NULL);
-                    conoutf("new round starting... fight!");
-                    hudeditf(HUDMSG_TIMER, "FIGHT!");
+                    if(!m_roundtdm)
+                    {
+                        conoutf("new round starting... fight!");
+                        hudeditf(HUDMSG_TIMER, "FIGHT!");
+                    }
                     if(m_botmode) BotManager.RespawnBots();
                 }
                 addmsg(SV_SPAWN, "rii", player1->lifesequence, player1->weaponsel->type);

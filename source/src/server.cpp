@@ -1924,25 +1924,63 @@ void roundtdmcheck()
     if(sg->interm) return;
     TeamRound &r = sg->round;
     const int now = sg->gamemillis;
-    int present[2] = {0, 0}, alive[2] = {0, 0};
+    if(r.canFinishMatch(now, sg->gamelimit)) return;
+
+    int present[2] = {0, 0}, alive[2] = {0, 0}, pending = 0;
     loopv(clients)
     {
         client &c = *clients[i];
         if(c.type == ST_EMPTY || !c.isauthed || !c.isonrightmap || !team_isactive(c.team)) continue;
         ++present[c.team];
-        if(c.state.lastspawn >= 0 && now - c.state.lastspawn >= ROUND_SPAWN_GRACE)
-            c.state.lastspawn = -1;
-        if(c.state.state == CS_ALIVE || c.state.lastspawn >= 0) ++alive[c.team];
+        if(r.phase == ROUND_START && c.state.lastspawn >= 0)
+        {
+            if(now >= r.deadline) forcedeath(&c);
+            else ++pending;
+        }
+        if(c.state.state == CS_ALIVE) ++alive[c.team];
     }
-    if(r.phase == ROUND_LIVE)
+    if(r.phase == ROUND_START)
     {
+        // The entire roster gets a spawn in one server tick. Do not start combat
+        // or count an elimination until the clients have acknowledged their spawns.
+        if(r.ready(now, pending, alive[0], alive[1]))
+        {
+            r.fight(now);
+            sg->arenaroundstartmillis = now;
+            loopv(clients)
+            {
+                client *c = clients[i];
+                if(c->type == ST_EMPTY || !c->isauthed || !c->isonrightmap || !team_isactive(c->team)) continue;
+                c->events.setsize(0);
+                c->timesync = false;
+                c->lastevent = 0;
+                if(c->state.state == CS_ALIVE) c->state.spawn = now;
+            }
+            sendroundstate();
+        }
+        else if(!pending || now >= r.deadline)
+        {
+            // A team failed to load; cancel preparation, never award a win.
+            loopv(clients)
+            {
+                client *c = clients[i];
+                if(c->type != ST_EMPTY && c->isauthed && c->isonrightmap && team_isactive(c->team))
+                    forcedeath(c);
+            }
+            r.wait(now + ROUND_DELAY);
+            sendroundstate();
+        }
+    }
+    else if(r.phase == ROUND_LIVE)
+    {
+        // Reaching 00:00 is overtime, not a win. Only elimination resolves play.
         if(r.resolve(now, alive[0], alive[1]))
         {
             sg->arenaround = r.deadline;
             sendroundstate();
         }
     }
-    else if(r.phase == ROUND_WAIT || now >= r.deadline)
+    else if(now >= r.deadline)
     {
         // Balance only between rounds; never move surviving players during play.
         if(sg->autoteam && sg->mastermode != MM_MATCH && (!present[0] || !present[1]) &&
@@ -1958,13 +1996,12 @@ void roundtdmcheck()
         }
         if(r.canStart(now, sg->gamelimit, present[0], present[1]))
         {
-            r.begin(now, sg->gamelimit);
+            r.begin(now);
             sg->arenaround = 0;
-            sg->arenaroundstartmillis = now;
             distributespawns();
             checkitemspawns(60*1000);
             sendroundstate();
-            sg->roundspawning = true;
+            // Phase 1: retire all previous lives and stale round events.
             loopv(clients)
             {
                 client *c = clients[i];
@@ -1974,7 +2011,16 @@ void roundtdmcheck()
                 c->timesync = false;
                 c->lastevent = 0;
                 c->state.grenades.reset();
-                sendspawn(c);
+                c->position.setsize(0);
+            }
+            // Phase 2: spawn all players together, never interleave old deaths
+            // with a new player's spawn notification.
+            sg->roundspawning = true;
+            loopv(clients)
+            {
+                client *c = clients[i];
+                if(c->type != ST_EMPTY && c->isauthed && c->isonrightmap && team_isactive(c->team))
+                    sendspawn(c);
             }
             sg->roundspawning = false;
         }
@@ -2467,7 +2513,7 @@ bool updateclientteam(int cln, int newteam, int ftr)
         else if(sg->mastermode != MM_MATCH || !m_teammode) newteam = TEAM_SPECT; // only match mode (team) has more than one spect team
     }
     if(cl.team == newteam && ftr != FTR_AUTOTEAM) return true; // no change
-    if(m_roundtdm && sg->round.phase == ROUND_LIVE && team_isactive(cl.team) && team_isactive(newteam) && cl.team != newteam) return false;
+    if(m_roundtdm && (sg->round.phase == ROUND_LIVE || sg->round.phase == ROUND_START) && team_isactive(cl.team) && team_isactive(newteam) && cl.team != newteam) return false;
     if(cl.team != newteam) sdropflag(cl.clientnum);
     if(ftr != FTR_INFO && (team_isspect(newteam) || (team_isactive(newteam) && team_isactive(cl.team)))) forcedeath(&cl);
     sendf(-1, 1, "riii", SV_SETTEAM, cln, newteam | ((ftr == FTR_SILENTFORCE ? FTR_INFO : ftr) << 4));
@@ -3302,7 +3348,10 @@ void welcomepacket(packetbuf &p, int n)
         if(sg->smode>1 || (sg->smode==0 && numnonlocalclients()>0))
         {
             putint(p, SV_TIMEUP);
-            putint(p, (sg->gamemillis>=sg->gamelimit || sg->forceintermission) ? sg->gamelimit : sg->gamemillis);
+            // Do not tell late joiners the map ended while an elimination round is still running.
+            putint(p, m_roundtdm && !sg->interm && !sg->forceintermission ?
+                min(sg->gamemillis, sg->gamelimit - 1) :
+                (sg->gamemillis>=sg->gamelimit || sg->forceintermission) ? sg->gamelimit : sg->gamemillis);
             putint(p, sg->gamelimit);
             //putint(p, sg->minremain*60);
         }
@@ -4063,7 +4112,7 @@ void process(ENetPacket *packet, int sender, int chan)
             case SV_SPAWN:
             {
                 int ls = getint(p), gunselect = getint(p);
-                if(m_roundtdm && (sg->round.phase != ROUND_LIVE || !team_isactive(cl->team) || !cl->isonrightmap)) break;
+                if(m_roundtdm && (sg->round.phase != ROUND_START || !team_isactive(cl->team) || !cl->isonrightmap)) break;
                 if((cl->state.state!=CS_ALIVE && cl->state.state!=CS_DEAD && cl->state.state!=CS_SPECTATE) ||
                     ls!=cl->state.lifesequence || cl->state.lastspawn<0 || !valid_weapon(gunselect)) break;
                 cl->state.lastspawn = -1;
@@ -4786,6 +4835,8 @@ client &addclient()
 
 void checkintermission()
 {
+    if(m_roundtdm && !sg->forceintermission && sg->gamemillis >= sg->gamelimit &&
+       !sg->round.canFinishMatch(sg->gamemillis, sg->gamelimit)) return;
     if(sg->minremain>0)
     {
         sg->minremain = (sg->gamemillis >= sg->gamelimit || sg->forceintermission) ? 0 : (sg->gamelimit - sg->gamemillis + 60000 - 1) / 60000;
@@ -5000,7 +5051,9 @@ void serverslice(uint timeout)   // main server update, called from cube main lo
 
     int nonlocalclients = numnonlocalclients();
 
-    if(sg->forceintermission || ((sg->smode > 1 || (gamemode == 0 && nonlocalclients)) && sg->gamemillis-diff > 0 && sg->gamemillis / 60000 != (sg->gamemillis - diff) / 60000))
+    if(sg->forceintermission ||
+       (m_roundtdm && sg->minremain > 0 && sg->round.canFinishMatch(sg->gamemillis, sg->gamelimit)) ||
+       ((sg->smode > 1 || (gamemode == 0 && nonlocalclients)) && sg->gamemillis-diff > 0 && sg->gamemillis / 60000 != (sg->gamemillis - diff) / 60000))
         checkintermission();
     if(m_demo && !demoplayback) maprot.restart();
     else if(sg->interm && ( (scl.demo_interm) ? sg->gamemillis > (sg->interm<<1) : sg->gamemillis > sg->interm ) )

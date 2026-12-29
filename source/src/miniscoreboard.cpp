@@ -322,9 +322,14 @@ namespace
             label(2,"WAIT",0,17,19,80,white,1);
         else if(m_roundtdm && roundphase == ROUND_BREAK && !intermission)
         {
-            label(2,"NEXT ROUND",0,7,9,80,white,0.9f);
+            const char *result = roundwinner == TEAM_RVSF ? "BLUE WINS" : roundwinner == TEAM_CLA ? "RED WINS" : "ROUND DRAW";
+            label(2,result,0,7,10,80,roundwinner == TEAM_RVSF ? blue : roundwinner == TEAM_CLA ? red : white,1);
             label(1,clocktext,0,22,22,80,white,1);
         }
+        else if(m_roundtdm && roundphase == ROUND_START && !intermission)
+            label(2,"GET READY",0,17,15,80,white,1);
+        else if(m_roundtdm && roundphase == ROUND_LIVE && remaining == 0 && !intermission)
+            label(2,"OVERTIME",0,17,16,80,white,1);
         else label(1,clocktext,0,17,26,80,white,1);
         if(teammode)
         {

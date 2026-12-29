@@ -41,20 +41,23 @@ int roundremaining()
 
 void updateroundstate(int phase, int a, int b, int remaining, int winner)
 {
-    if(!m_roundtdm || phase < ROUND_WAIT || phase > ROUND_BREAK ||
+    if(!m_roundtdm || phase < ROUND_WAIT || phase > ROUND_START ||
         a < 0 || b < 0 || remaining < 0 || remaining > ROUND_DURATION ||
         winner < -1 || winner > 1) return;
     if(roundphase != phase || roundwins[0] != a || roundwins[1] != b) needscoresreorder = true;
     if(phase == ROUND_BREAK && roundphase != ROUND_BREAK)
     {
-        if(roundphase == ROUND_LIVE)
-        {
-            if(winner >= 0) hudoutf("Team %s wins the round!", team_string(winner));
-            else hudoutf("Round drawn!");
-        }
+        if(winner >= 0)
+            hudoutf("ROUND OVER - %s TEAM (%s) WINS!", winner == TEAM_RVSF ? "BLUE" : "RED", team_string(winner));
+        else hudoutf("ROUND OVER - DRAW!");
         arenaintermission = lastmillis;
     }
-    else if(phase != ROUND_BREAK) arenaintermission = 0;
+    else if(phase != ROUND_BREAK)
+    {
+        arenaintermission = 0;
+        if(phase == ROUND_LIVE && roundphase == ROUND_START)
+            hudoutf("NEW ROUND - FIGHT!");
+    }
     roundphase = phase;
     roundwins[0] = a;
     roundwins[1] = b;
@@ -565,7 +568,7 @@ void zapplayer(playerent *&d)
 
 void movelocalplayer()
 {
-    if(ispaused && player1->state == CS_ALIVE) return;
+    if((ispaused || (m_roundtdm && roundphase != ROUND_LIVE)) && player1->state == CS_ALIVE) return;
     if(!player1->allowmove())
     {
         if(lastmillis-player1->lastpain<2000)
@@ -663,6 +666,7 @@ int lastspawnattempt = 0;
 void showrespawntimer()
 {
     if(intermission || ispaused || spawnpermission > SP_OK_NUM) return;
+    if(m_roundtdm) return; // the authoritative countdown and result are in the round HUD
     if(m_arena)
     {
         if(!arenaintermission) return;
@@ -731,7 +735,7 @@ void updateworld(int curtime, int lastmillis)        // main game update loop
     syncentchanges();
     physicsframe();
     checkweaponstate();
-    if(getclientnum()>=0) shoot(player1, worldpos);     // only shoot when connected to server
+    if(getclientnum()>=0 && (!m_roundtdm || roundphase == ROUND_LIVE)) shoot(player1, worldpos);     // only shoot when connected to server
     movebounceents();
     moveotherplayers();
     gets2c();
