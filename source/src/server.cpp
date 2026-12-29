@@ -33,6 +33,9 @@ struct servergame
     int interm;
     int minremain, gamemillis, gamelimit, nextsendscore;
     int arenaround, arenaroundstartmillis;
+    TeamRound round;
+    bool roundspawning;
+    int roundnextsync;
     int lastfillup;
     vector<server_entity> sents;
     sflaginfo sflaginfos[2];
@@ -60,6 +63,9 @@ struct servergame
         nextsendscore = 0;
         arenaround = 0;
         arenaroundstartmillis = 0;
+        round.reset();
+        roundspawning = false;
+        roundnextsync = 0;
         lastfillup = 0;
         sents.setsize(0);
         loopi(2) sflaginfos[i].actor_cn = -1;
@@ -1023,6 +1029,7 @@ void sendservmsgverbose(const char *msg, int cn = -1) // channel server spam her
 
 void sendspawn(client *c)
 {
+    if(m_roundtdm && !sg->roundspawning) return;
     if(team_isspect(c->team)) return;
     clientstate &gs = c->state;
     gs.respawn();
@@ -1876,9 +1883,12 @@ void distributeteam(int team)
         sdistrib.add(ti);
     }
     sdistrib.sort(cmpintasc); // random spawn order
+    int spawn = 0;
     loopv(clients)
     {
-        clients[i]->spawnindex = sdistrib[i % sdistrib.length()].val;
+        if(m_roundtdm && (clients[i]->type == ST_EMPTY || !clients[i]->isauthed ||
+            !clients[i]->isonrightmap || clients[i]->team != team)) continue;
+        clients[i]->spawnindex = sdistrib[(m_roundtdm ? spawn++ : i) % sdistrib.length()].val;
     }
 }
 
@@ -1901,8 +1911,86 @@ void distributespawns()
 
 void checkitemspawns(int);
 
+void sendroundstate()
+{
+    const TeamRound &r = sg->round;
+    sendf(-1, 1, "ri6", SV_ROUNDSTATE, r.phase, r.wins[0], r.wins[1],
+        r.remaining(sg->gamemillis), r.winner);
+    sg->roundnextsync = sg->gamemillis + 1000;
+}
+
+void roundtdmcheck()
+{
+    if(sg->interm) return;
+    TeamRound &r = sg->round;
+    const int now = sg->gamemillis;
+    int present[2] = {0, 0}, alive[2] = {0, 0};
+    loopv(clients)
+    {
+        client &c = *clients[i];
+        if(c.type == ST_EMPTY || !c.isauthed || !c.isonrightmap || !team_isactive(c.team)) continue;
+        ++present[c.team];
+        if(c.state.lastspawn >= 0 && now - c.state.lastspawn >= ROUND_SPAWN_GRACE)
+            c.state.lastspawn = -1;
+        if(c.state.state == CS_ALIVE || c.state.lastspawn >= 0) ++alive[c.team];
+    }
+    if(r.phase == ROUND_LIVE)
+    {
+        if(r.resolve(now, alive[0], alive[1]))
+        {
+            sg->arenaround = r.deadline;
+            sendroundstate();
+        }
+    }
+    else if(r.phase == ROUND_WAIT || now >= r.deadline)
+    {
+        // Balance only between rounds; never move surviving players during play.
+        if(sg->autoteam && sg->mastermode != MM_MATCH && (!present[0] || !present[1]) &&
+            present[0] + present[1] >= 2)
+        {
+            refillteams(true, FTR_AUTOTEAM);
+            present[0] = present[1] = 0;
+            loopv(clients)
+            {
+                client &c = *clients[i];
+                if(c.type != ST_EMPTY && c.isauthed && c.isonrightmap && team_isactive(c.team)) ++present[c.team];
+            }
+        }
+        if(r.canStart(now, sg->gamelimit, present[0], present[1]))
+        {
+            r.begin(now, sg->gamelimit);
+            sg->arenaround = 0;
+            sg->arenaroundstartmillis = now;
+            distributespawns();
+            checkitemspawns(60*1000);
+            sendroundstate();
+            sg->roundspawning = true;
+            loopv(clients)
+            {
+                client *c = clients[i];
+                if(c->type == ST_EMPTY || !c->isauthed || !c->isonrightmap || !team_isactive(c->team)) continue;
+                forcedeath(c);
+                c->events.setsize(0);
+                c->timesync = false;
+                c->lastevent = 0;
+                c->state.grenades.reset();
+                sendspawn(c);
+            }
+            sg->roundspawning = false;
+        }
+        else if(r.phase == ROUND_BREAK)
+        {
+            r.wait();
+            sg->arenaround = 0;
+            sendroundstate();
+        }
+    }
+    if(now >= sg->roundnextsync) sendroundstate();
+}
+
 void arenacheck()
 {
+    if(m_roundtdm) { roundtdmcheck(); return; }
     if(!m_arena || sg->interm || sg->gamemillis < sg->arenaround || !numactiveclients()) return;
 
     if(sg->arenaround)
@@ -2157,6 +2245,7 @@ void checkitemspawns(int diff)
 
 void serverdamage(client *target, client *actor, int damage, int gun, bool gib, const vec &hitpush = vec(0, 0, 0))
 {
+    if(m_roundtdm && sg->round.phase != ROUND_LIVE) return;
     if ( m_arena && gun == GUN_GRENADE && sg->arenaroundstartmillis + 2000 > sg->gamemillis && target != actor ) return;
     clientstate &ts = target->state;
     ts.dodamage(damage, gun);
@@ -2378,6 +2467,7 @@ bool updateclientteam(int cln, int newteam, int ftr)
         else if(sg->mastermode != MM_MATCH || !m_teammode) newteam = TEAM_SPECT; // only match mode (team) has more than one spect team
     }
     if(cl.team == newteam && ftr != FTR_AUTOTEAM) return true; // no change
+    if(m_roundtdm && sg->round.phase == ROUND_LIVE && team_isactive(cl.team) && team_isactive(newteam) && cl.team != newteam) return false;
     if(cl.team != newteam) sdropflag(cl.clientnum);
     if(ftr != FTR_INFO && (team_isspect(newteam) || (team_isactive(newteam) && team_isactive(cl.team)))) forcedeath(&cl);
     sendf(-1, 1, "riii", SV_SETTEAM, cln, newteam | ((ftr == FTR_SILENTFORCE ? FTR_INFO : ftr) << 4));
@@ -2603,6 +2693,9 @@ void resetserver(const char *newname, int newmode, int newtime)
     sg->gamemillis = 0;
     sg->gamelimit = sg->minremain * 60000;
     sg->arenaround = sg->arenaroundstartmillis = 0;
+    sg->round.reset();
+    sg->roundspawning = false;
+    sg->roundnextsync = 0;
 
     sg->interm = sg->nextsendscore = 0;
     sg->lastfillup = servmillis;
@@ -3256,6 +3349,16 @@ void welcomepacket(packetbuf &p, int n)
     putint(p, sendservermode(false));
     putint(p, SV_PAUSEMODE);
     putint(p, sg->sispaused);
+    if(m_roundtdm)
+    {
+        const TeamRound &r = sg->round;
+        putint(p, SV_ROUNDSTATE);
+        putint(p, r.phase);
+        putint(p, r.wins[0]);
+        putint(p, r.wins[1]);
+        putint(p, r.remaining(sg->gamemillis));
+        putint(p, r.winner);
+    }
     const char *motd = scl.motd[0] ? scl.motd : serverinfomotd.getmsg();
     if(*motd)
     {
@@ -3295,7 +3398,7 @@ int checktype(int type, client *cl)
                         SV_CALLVOTESUC, SV_CALLVOTEERR, SV_VOTERESULT,
                         SV_SETTEAM, SV_TEAMDENY, SV_SERVERMODE, SV_IPLIST,
                         SV_SENDDEMOLIST, SV_SENDDEMO, SV_DEMOPLAYBACK,
-                        SV_CLIENT, SV_DEMOCHECKSUM, SV_PAUSEMODE, SV_SERIAL };
+                        SV_CLIENT, SV_DEMOCHECKSUM, SV_PAUSEMODE, SV_SERIAL, SV_ROUNDSTATE };
     // only allow edit messages in coop-edit mode
     static int edittypes[] = { SV_EDITENT, SV_EDITXY, SV_EDITARCH, SV_EDITBLOCK, SV_EDITD, SV_EDITE, SV_NEWMAP };
     if(cl)
@@ -3960,6 +4063,7 @@ void process(ENetPacket *packet, int sender, int chan)
             case SV_SPAWN:
             {
                 int ls = getint(p), gunselect = getint(p);
+                if(m_roundtdm && (sg->round.phase != ROUND_LIVE || !team_isactive(cl->team) || !cl->isonrightmap)) break;
                 if((cl->state.state!=CS_ALIVE && cl->state.state!=CS_DEAD && cl->state.state!=CS_SPECTATE) ||
                     ls!=cl->state.lifesequence || cl->state.lastspawn<0 || !valid_weapon(gunselect)) break;
                 cl->state.lastspawn = -1;

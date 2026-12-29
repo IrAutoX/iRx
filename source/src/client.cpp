@@ -327,6 +327,7 @@ void disconnect(int onlyclean, int async)
         clearvote();
         audiomgr.clearworldsounds(false);
         killfeed_clear();
+        resetroundstate();
         localdisconnect();
     }
     if(!onlyclean) localconnect();

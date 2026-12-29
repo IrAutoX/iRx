@@ -121,12 +121,13 @@ void calcteamscores(int scores[4])
     loopi(2)
     {
         scores[i] = teamscores[i].flagscore;
-        scores[i + 2] = teamscores[i].frags;
+        scores[i + 2] = m_roundtdm ? roundwins[i] : teamscores[i].frags;
     }
 }
 
 static int teamscorecmp(const teamscore *x, const teamscore *y)
 {
+    if(m_roundtdm) return roundwins[y->team] - roundwins[x->team];
     if(x->flagscore > y->flagscore) return -1;
     if(x->flagscore < y->flagscore) return 1;
     if(x->frags > y->frags) return -1;
@@ -251,7 +252,8 @@ void renderteamscore(teamscore *t)
     if(multiplayer(NULL) || watchingdemo) line.addcol(sc_lag);
     line.addcol(sc_clientnum, "%s", team_string(t->team));
     int n = t->teammembers.length();
-    line.addcol(sc_name, "(%d %s)", n, n == 1 ? "player" : "players");
+    if(m_roundtdm) line.addcol(sc_name, "(%d %s, %d rounds)", n, n == 1 ? "player" : "players", roundwins[t->team]);
+    else line.addcol(sc_name, "(%d %s)", n, n == 1 ? "player" : "players");
 
     static color teamcolors[2] = { color(1.0f, 0, 0, 0.2f), color(0, 0, 1.0f, 0.2f) };
     line.bgcolor = &teamcolors[team_base(t->team)];
@@ -312,7 +314,7 @@ void renderscores(void *menu, bool init)
             renderteamscore(&teamscores[sort ^ i]);
             renderdiscscores(sort ^ i);
         }
-        winner = m_flags_ ?
+        winner = m_roundtdm ? (roundwins[sort] > roundwins[team_opposite(sort)] ? sort : -1) : m_flags_ ?
             (teamscores[sort].flagscore > teamscores[team_opposite(sort)].flagscore ? sort : -1) :
             (teamscores[sort].frags > teamscores[team_opposite(sort)].frags ? sort : -1);
 

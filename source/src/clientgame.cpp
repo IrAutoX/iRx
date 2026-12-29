@@ -23,6 +23,45 @@ COMMAND(mode, "i");
 
 bool intermission = false;
 int arenaintermission = 0;
+int roundphase = ROUND_WAIT, roundwins[2] = {0, 0}, roundwinner = -1;
+static int roundms = 0, roundupdated = 0;
+
+void resetroundstate()
+{
+    roundphase = ROUND_WAIT;
+    roundwins[0] = roundwins[1] = roundms = 0;
+    roundwinner = -1;
+    roundupdated = lastmillis;
+}
+
+int roundremaining()
+{
+    return max(0, roundms - max(0, lastmillis - roundupdated));
+}
+
+void updateroundstate(int phase, int a, int b, int remaining, int winner)
+{
+    if(!m_roundtdm || phase < ROUND_WAIT || phase > ROUND_BREAK ||
+        a < 0 || b < 0 || remaining < 0 || remaining > ROUND_DURATION ||
+        winner < -1 || winner > 1) return;
+    if(roundphase != phase || roundwins[0] != a || roundwins[1] != b) needscoresreorder = true;
+    if(phase == ROUND_BREAK && roundphase != ROUND_BREAK)
+    {
+        if(roundphase == ROUND_LIVE)
+        {
+            if(winner >= 0) hudoutf("Team %s wins the round!", team_string(winner));
+            else hudoutf("Round drawn!");
+        }
+        arenaintermission = lastmillis;
+    }
+    else if(phase != ROUND_BREAK) arenaintermission = 0;
+    roundphase = phase;
+    roundwins[0] = a;
+    roundwins[1] = b;
+    roundms = remaining;
+    roundupdated = lastmillis;
+    roundwinner = winner;
+}
 struct serverstate servstate = { 0 };
 
 playerent *player1 = newplayerent();          // our client
@@ -1315,6 +1354,7 @@ void startmap(const char *name, bool reset, bool norespawn)   // called just aft
     minutesremaining = -1;
     lastgametimeupdate = 0;
     arenaintermission = 0;
+    resetroundstate();
     ispaused = 0;
     bool noflags = (m_ctf || m_ktf) && !clentstats.hasflags;
     if(*clientmap) conoutf("game mode is \"%s\"%s", modestr(gamemode, modeacronyms > 0), noflags ? " - \f2but there are no flag bases on this map" : "");

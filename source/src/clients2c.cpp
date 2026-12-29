@@ -489,6 +489,7 @@ void parsemessages(int cn, playerent *d, ucharbuf &p, bool demo = false)
             {
                 extern int spawnpermission;
                 spawnpermission = SP_SPECT;
+                resetroundstate();
                 getstring(text, p);
                 int mode = getint(p);
                 int downloadable = getint(p);
@@ -1001,6 +1002,14 @@ void parsemessages(int cn, playerent *d, ucharbuf &p, bool demo = false)
                 int flags = getint(p);
                 playerent *p = getclient(fcn);
                 if(p) p->flagscore = flags;
+                break;
+            }
+
+            case SV_ROUNDSTATE:
+            {
+                int phase = getint(p), a = getint(p), b = getint(p);
+                int remaining = getint(p), winner = getint(p);
+                if(!p.overread()) updateroundstate(phase, a, b, remaining, winner);
                 break;
             }
 

@@ -4,7 +4,6 @@
 #include "miniscoreboard.h"
 #include "miniscoreboard_assets.h"
 #include <zlib.h>
-#include <ctime>
 
 VARP(miniscoreboard, 0, 1, 1);
 VARP(miniscoreboardscale, 50, 100, 150);
@@ -298,10 +297,8 @@ namespace
     void alivecount(int count,float cx,Color c)
     {
         defformatstring(value)("%d",count);
-        const float iw=bounds(3,"0",13).width(), tw=bounds(2,value,16).width();
-        const float x=cx-(iw+tw+3)/2;
-        label(3,"0",x+iw/2,85,13,16,c,0.8f);
-        label(2,value,x+iw+3+tw/2,85,16,24,c,0.8f);
+        label(1,value,cx,83,21,39,c,1.0f);
+        label(2,"ALIVE",cx,96,8,39,white,0.85f);
     }
 
     void centerpanel(int leftscore,int rightscore,int leftalive,int rightalive,bool teammode)
@@ -311,10 +308,24 @@ namespace
         gradient(-42,34,84,67,black,0.70f,0.0f);
         sprite(miassets::background,-42,0,84,101,0.2f);
         char clocktext[16]="--:--";
-        const std::time_t now=std::time(NULL);
-        const std::tm *local=std::localtime(&now);
-        if(local) std::strftime(clocktext,sizeof(clocktext),"%H:%M",local);
-        label(1,clocktext,0,17,26,80,white,1);
+        int remaining = -1;
+        if(intermission) remaining = 0;
+        else if(m_roundtdm && roundphase != ROUND_WAIT) remaining = roundremaining();
+        else if(!m_roundtdm && gametimemaximum > 0)
+            remaining = max(0, gametimemaximum - gametimecurrent - max(0,lastmillis-lastgametimeupdate));
+        if(remaining >= 0)
+        {
+            const int seconds = (remaining + 999)/1000;
+            formatstring(clocktext)("%02d:%02d",seconds/60,seconds%60);
+        }
+        if(m_roundtdm && roundphase == ROUND_WAIT && !intermission)
+            label(2,"WAIT",0,17,19,80,white,1);
+        else if(m_roundtdm && roundphase == ROUND_BREAK && !intermission)
+        {
+            label(2,"NEXT ROUND",0,7,9,80,white,0.9f);
+            label(1,clocktext,0,22,22,80,white,1);
+        }
+        else label(1,clocktext,0,17,26,80,white,1);
         if(teammode)
         {
             gradient(-0.5f,34,1,67,white,0.25f,0);
