@@ -1,34 +1,36 @@
 #include "cube.h"
 #include "killfeed.h"
+#include "killfeed_atlas.h"
+#include <zlib.h>
+
+VARP(killfeedfont, 0, 3, 3);
+VARP(killfeedscale, 50, 80, 150);
 
 struct killfeedentry
 {
-    string killer;
-    string victim;
-    int weapon;
-    bool special;
-    int millis;
+    string killer, victim;
+    int weapon, killerteam, victimteam, millis;
+    bool headshot, suicide, local;
 };
-
 static vector<killfeedentry> entries;
-static Texture *headshottex=NULL;
-static Texture *headshottex_hs=NULL;
 
-void killfeed_add(const char *killer,const char *victim,int weapon,bool special)
+void killfeed_add(const char *killer, const char *victim, int weapon, bool headshot,
+                  int killerteam, int victimteam, bool suicide, bool local)
 {
-    killfeedentry &e=entries.add();
-    copystring(e.killer,killer?killer:"World");
-    copystring(e.victim,victim?victim:"Unknown");
-    e.weapon=weapon;
-    e.special=special;
-    e.millis=lastmillis;
-    while(entries.length()>3) entries.remove(0);
+    while(entries.length() >= 6) entries.remove(0);
+    killfeedentry &e = entries.add();
+    copystring(e.killer, killer && *killer ? killer : "?");
+    copystring(e.victim, victim && *victim ? victim : "?");
+    e.weapon = weapon;
+    e.killerteam = killerteam;
+    e.victimteam = victimteam;
+    e.headshot = headshot && !suicide;
+    e.suicide = suicide;
+    e.local = local;
+    e.millis = totalmillis;
 }
 
-void killfeed_clear()
-{
-    entries.shrink(0);
-}
+void killfeed_clear() { entries.shrink(0); }
 
 static void ktext(const char *s,int x,int y,float scale,int r,int g,int b,int a)
 {
@@ -155,180 +157,267 @@ static void irx_logo()
     }
 }
 
+struct KFColor
+{
+    float r,g,b;
+    KFColor(int rgb) : r(((rgb>>16)&255)/255.0f), g(((rgb>>8)&255)/255.0f), b((rgb&255)/255.0f) {}
+};
+
+static KFColor teamcolor(int team, bool background)
+{
+    if(team == TEAM_CLA) return KFColor(background ? 0x521B10 : 0xFF6347);
+    if(team == TEAM_RVSF) return KFColor(background ? 0x00384D : 0x00BFFF);
+    return KFColor(background ? 0x141414 : 0xFFFFFF);
+}
+
+static const kfatlas::Atlas *const fonts[] =
+{
+    &kfatlas::bicubik, &kfatlas::spielarcade, &kfatlas::uncage, &kfatlas::zvezda, &kfatlas::icons
+};
+static GLuint atlastextures[5] = {0};
+
+void killfeed_cleanup()
+{
+    glDeleteTextures(5, atlastextures);
+    memset(atlastextures, 0, sizeof(atlastextures));
+}
+
+static bool loadatlas(int index)
+{
+    if(atlastextures[index]) return true;
+    const kfatlas::Atlas &a = *fonts[index];
+    const unsigned size = a.width*a.height;
+    unsigned char *pixels = new unsigned char[size];
+    uLongf len = size;
+    if(uncompress(pixels, &len, a.data, a.bytes) != Z_OK || len != size)
+    {
+        delete[] pixels;
+        return false;
+    }
+    glGenTextures(1, &atlastextures[index]);
+    glBindTexture(GL_TEXTURE_2D, atlastextures[index]);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_ALPHA, a.width, a.height, 0, GL_ALPHA, GL_UNSIGNED_BYTE, pixels);
+    delete[] pixels;
+    return atlastextures[index] != 0;
+}
+
+static const kfatlas::Glyph *findglyph(const kfatlas::Atlas &a, unsigned c)
+{
+    unsigned lo = 0, hi = a.count;
+    while(lo < hi)
+    {
+        unsigned mid = lo + (hi-lo)/2;
+        if(a.glyphs[mid].code < c) lo = mid+1;
+        else hi = mid;
+    }
+    if(lo < a.count && a.glyphs[lo].code == c) return &a.glyphs[lo];
+    return 0;
+}
+
+// Names are untrusted player strings. Read UTF-8 where valid, otherwise one byte;
+// do not interpret engine color commands or let them change team colors.
+static unsigned nextcode(const char *&s)
+{
+    unsigned c = (unsigned char)*s++;
+    if(c == 12) { if(*s) ++s; return 0; }
+    if(c < 32) return 0;
+    int n = c >= 0xF0 && c <= 0xF4 ? 3 : c >= 0xE0 && c < 0xF0 ? 2 : c >= 0xC2 && c < 0xE0 ? 1 : 0;
+    if(!n) return c;
+    unsigned v = c & (0x7F >> (n+1));
+    for(int i=0;i<n;++i)
+    {
+        unsigned b = (unsigned char)s[i];
+        if((b&0xC0) != 0x80) return c;
+        v = (v<<6)|(b&63);
+    }
+    s += n;
+    return v;
+}
+
+static const kfatlas::Glyph *glyph(const kfatlas::Atlas &a, unsigned c)
+{
+    if(!c) return 0;
+    const kfatlas::Glyph *g = findglyph(a,c);
+    return g ? g : findglyph(a,'?');
+}
+
+static float atlaswidth(int font, const char *s, float px)
+{
+    const kfatlas::Atlas &a = *fonts[font];
+    float width = 0;
+    while(*s)
+    {
+        const kfatlas::Glyph *g = glyph(a,nextcode(s));
+        if(g) width += g->advance64/64.0f;
+    }
+    return width*px/a.size;
+}
+
+static void atlastext(int font, const char *s, float x, float center, float px, KFColor color, float alpha)
+{
+    const kfatlas::Atlas &a = *fonts[font];
+    const float scale = px/a.size;
+    float base = center + (a.ascent-a.descent)*scale*0.5f;
+    glBindTexture(GL_TEXTURE_2D, atlastextures[font]);
+    glColor4f(color.r,color.g,color.b,alpha);
+    glBegin(GL_QUADS);
+    while(*s)
+    {
+        const kfatlas::Glyph *g = glyph(a,nextcode(s));
+        if(!g) continue;
+        float x0=x+g->left*scale, y0=base+g->top*scale;
+        float x1=x0+g->w*scale, y1=y0+g->h*scale;
+        float u0=float(g->x)/a.width, v0=float(g->y)/a.height;
+        float u1=float(g->x+g->w)/a.width, v1=float(g->y+g->h)/a.height;
+        glTexCoord2f(u0,v0); glVertex2f(x0,y0);
+        glTexCoord2f(u1,v0); glVertex2f(x1,y0);
+        glTexCoord2f(u1,v1); glVertex2f(x1,y1);
+        glTexCoord2f(u0,v1); glVertex2f(x0,y1);
+        x += g->advance64*scale/64.0f;
+    }
+    glEnd();
+}
+
+static void shadowtext(int font, const char *s, float x, float y, float px, KFColor color, float alpha)
+{
+    atlastext(font,s,x+1,y+1,px,KFColor(0x1F1F1F),alpha*0.65f);
+    atlastext(font,s,x,y,px,color,alpha);
+}
+
+// Rounded horizontal gradient, using the supplied panel's colors.
+static void gradientvertex(float x,float y,float l,float w,KFColor a,KFColor b,float alpha)
+{
+    float t = clamp((x-l)/w,0.0f,1.0f);
+    glColor4f(a.r+(b.r-a.r)*t,a.g+(b.g-a.g)*t,a.b+(b.b-a.b)*t,alpha);
+    glVertex2f(x,y);
+}
+
+static void panel(float x,float y,float w,float h,float r,KFColor a,KFColor b,float alpha)
+{
+    glBegin(GL_TRIANGLE_FAN);
+    gradientvertex(x+w/2,y+h/2,x,w,a,b,alpha);
+    for(int i=0;i<4;i++)
+    {
+        float cx = (i==0 || i==3) ? x+w-r : x+r;
+        float cy = i<2 ? y+h-r : y+r;
+        for(int j=0;j<=6;j++)
+        {
+            float angle=(i*90+j*15)*3.14159265359f/180.0f;
+            gradientvertex(cx+r*cosf(angle),cy+r*sinf(angle),x,w,a,b,alpha);
+        }
+    }
+    gradientvertex(x+w,y+h-r,x,w,a,b,alpha);
+    glEnd();
+}
+
+static const char *weaponicon(int weapon)
+{
+    // One supplied category glyph for every native engine weapon; the actual
+    // engine weapon title is rendered separately, not replaced with the CS weapon name.
+    switch(weapon)
+    {
+        case GUN_KNIFE: return "j";
+        case GUN_PISTOL: return "y";
+        case GUN_CARBINE: return "n";
+        case GUN_SHOTGUN: return "k";
+        case GUN_SUBGUN: return "x";
+        case GUN_SNIPER: return "r";
+        case GUN_ASSAULT: return "b";
+        case GUN_GRENADE: return "h";
+        case GUN_AKIMBO: return "s";
+        default: return "C";
+    }
+}
+
 void killfeed_render()
 {
-    if(!headshottex) headshottex=textureload("packages/misc/hs.png",3);
-    if(!headshottex_hs) headshottex_hs=textureload("packages/misc/hs2.png",3);
-
+    while(entries.length() && unsigned(totalmillis-entries[0].millis)>=6000u) entries.remove(0);
+    GLint previousmatrix;
+    glGetIntegerv(GL_MATRIX_MODE,&previousmatrix);
+    glPushAttrib(GL_ALL_ATTRIB_BITS);
+    glPushClientAttrib(GL_CLIENT_PIXEL_STORE_BIT);
     glMatrixMode(GL_PROJECTION);
     glPushMatrix();
     glLoadIdentity();
     glOrtho(0,VIRTW,VIRTH,0,-1,1);
-
     glMatrixMode(GL_MODELVIEW);
     glPushMatrix();
     glLoadIdentity();
-
     glDisable(GL_DEPTH_TEST);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_ALPHA_TEST);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
     glEnable(GL_TEXTURE_2D);
+    glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);
+    if(glActiveTexture_) glActiveTexture_(GL_TEXTURE0);
+    glPixelStorei(GL_UNPACK_ALIGNMENT,1);
 
+    // Keep the existing, independent iRx branding.
     pushfont("default");
-
     irx_logo();
-
-    const float ts=0.42f;
-    const int boxh=54;
-    const int img=42;
-    const int gap=7;
-    const int maxw=560;
-    const int minw=250;
-    const int textmax=maxw-img-28;
-
-    int y=VIRTH/2-125;
-    int shown=0;
-
-    for(int i=entries.length()-1;i>=0&&shown<3;i--)
-    {
-        killfeedentry &e=entries[i];
-        int age=lastmillis-e.millis;
-
-        if(age>5000)
-            continue;
-
-        float alpha=1.0f;
-        float slide=0.0f;
-
-        if(age<250)
-        {
-            float t=float(age)/250.0f;
-            alpha=t;
-            slide=-30.0f*(1.0f-t);
-        }
-        else if(age>4000)
-            alpha=float(5000-age)/1000.0f;
-
-        int bx=VIRTW-18-maxw+int(slide);
-        int by=y;
-
-        const char *weaponname = valid_weapon(e.weapon) ? gunnames[e.weapon] : "unknown";
-        defformatstring(display)("%s   %s   %s%s",e.killer,weaponname,e.victim,e.special?"   HEADSHOT":"");
-
-        int tw=int(float(text_width(display))*ts);
-
-        if(tw>textmax)
-        {
-            int len=strlen(display);
-            while(len>6)
-            {
-                display[len-1]='\0';
-                tw=int(float(text_width(display))*ts);
-                if(tw<=textmax)
-                    break;
-                len--;
-            }
-        }
-
-        int boxw=tw+img+24;
-
-        if(boxw<minw)
-            boxw=minw;
-
-        if(boxw>maxw)
-            boxw=maxw;
-
-        bx=VIRTW-18-boxw+int(slide);
-
-        glDisable(GL_TEXTURE_2D);
-
-        glColor4f(0.008f,0.01f,0.016f,0.92f*alpha);
-        glBegin(GL_QUADS);
-        glVertex2f(bx,by);
-        glVertex2f(bx+boxw,by);
-        glVertex2f(bx+boxw,by+boxh);
-        glVertex2f(bx,by+boxh);
-        glEnd();
-
-        glColor4f(1.0f,1.0f,1.0f,0.22f*alpha);
-        glBegin(GL_LINE_LOOP);
-        glVertex2f(bx,by);
-        glVertex2f(bx+boxw,by);
-        glVertex2f(bx+boxw,by+boxh);
-        glVertex2f(bx,by+boxh);
-        glEnd();
-
-        glEnable(GL_TEXTURE_2D);
-
-        Texture *killtex=e.special ? headshottex_hs : headshottex;
-        if(killtex)
-        {
-            const int killimg = e.special ? 32 : img;
-            const int killoffset = 6 + (img-killimg)/2;
-            glColor4f(1,1,1,alpha);
-            glBindTexture(GL_TEXTURE_2D,killtex->id);
-
-            glBegin(GL_QUADS);
-            glTexCoord2f(0,0);
-            glVertex2f(bx+killoffset,by+killoffset);
-            glTexCoord2f(1,0);
-            glVertex2f(bx+killoffset+killimg,by+killoffset);
-            glTexCoord2f(1,1);
-            glVertex2f(bx+killoffset+killimg,by+killoffset+killimg);
-            glTexCoord2f(0,1);
-            glVertex2f(bx+killoffset,by+killoffset+killimg);
-            glEnd();
-        }
-
-        int tx=bx+img+13;
-        int ty=by+22;
-
-        glColor4f(0,0,0,0.85f*alpha);
-        ktext(display,tx+2,ty+2,ts,0,0,0,int(255*alpha));
-
-        if(e.special)
-            ktext(display,tx,ty,ts,255,205,90,int(255*alpha));
-        else
-            ktext(display,tx,ty,ts,255,255,255,int(255*alpha));
-
-        if(age<450)
-        {
-            float t=float(age)/450.0f;
-
-            if(t>1.0f)
-                t=1.0f;
-
-            float px=bx+boxw*t;
-
-            glDisable(GL_TEXTURE_2D);
-            glColor4f(1,1,1,(1.0f-t)*0.85f*alpha);
-
-            glBegin(GL_QUADS);
-            glVertex2f(px,by);
-            glVertex2f(px+3,by);
-            glVertex2f(px+3,by+boxh);
-            glVertex2f(px,by+boxh);
-            glEnd();
-
-            glEnable(GL_TEXTURE_2D);
-        }
-
-        y+=boxh+gap;
-        shown++;
-    }
-
     popfont();
 
-    glColor4f(1,1,1,1);
-    glDisable(GL_BLEND);
-    glDisable(GL_SCISSOR_TEST);
-    glEnable(GL_DEPTH_TEST);
-
+    const int font = killfeedfont;
+    if(entries.length() && loadatlas(font) && loadatlas(4))
+    {
+        const float u = VIRTH/1080.0f*killfeedscale/100.0f;
+        const float pad=8*u, gap=4*u, height=28*u;
+        float y=50*u;
+        for(int i=0;i<entries.length();++i)
+        {
+            const killfeedentry &e=entries[i];
+            unsigned age=unsigned(totalmillis-e.millis);
+            if(age>=6000) continue;
+            float alpha=min(1.0f,age/200.0f)*min(1.0f,(6000-age)/200.0f);
+            float slide=1.0f-min(1.0f,age/300.0f);
+            float ty=y+10*u*slide*slide*slide;
+            const char *icon=e.suicide ? "C" : weaponicon(e.weapon);
+            const char *weapon=!e.suicide && valid_weapon(e.weapon) ? guns[e.weapon].title : "";
+            const char *killer=e.suicide ? "" : e.killer;
+            float namepx=16*u, labelpx=11*u, iconpx=40*u;
+            float kw=atlaswidth(font,killer,namepx), vw=atlaswidth(font,e.victim,namepx);
+            float iw=atlaswidth(4,icon,iconpx), ww=atlaswidth(font,weapon,labelpx);
+            float hw=e.headshot ? atlaswidth(4,"D",42*u) : 0;
+            float fixed=2*pad+iw+ww+hw+gap*(2+(*killer?1:0)+(*weapon?1:0)+(e.headshot?1:0));
+            float available=max(1.0f,min(VIRTW-100*u, VIRTW*0.75f)-fixed);
+            if(kw+vw>available)
+            {
+                float scale=available/(kw+vw);
+                kw*=scale; vw*=scale; namepx*=scale;
+            }
+            float w=fixed+kw+vw;
+            float x=VIRTW-50*u-w, cy=ty+height/2;
+            KFColor ka=teamcolor(e.killerteam,false), va=teamcolor(e.victimteam,false);
+            KFColor kb=teamcolor(e.killerteam,true), vb=teamcolor(e.victimteam,true);
+            glDisable(GL_TEXTURE_2D);
+            if(e.local)
+            {
+                panel(x,ty,w,height,3*u,ka,va,alpha);
+                panel(x+2*u,ty+2*u,w-4*u,height-4*u,1*u,kb,vb,alpha);
+            }
+            else panel(x,ty,w,height,3*u,kb,vb,alpha);
+            glEnable(GL_TEXTURE_2D);
+            float tx=x+pad;
+            if(*killer) { shadowtext(font,killer,tx,cy,namepx,ka,alpha); tx+=kw+gap; }
+            shadowtext(4,icon,tx,cy,iconpx,KFColor(0xFFFFFF),alpha);
+            tx+=iw+gap;
+            if(*weapon) { shadowtext(font,weapon,tx,cy,labelpx,KFColor(0xFFFFFF),alpha); tx+=ww+gap; }
+            if(e.headshot) { shadowtext(4,"D",tx,cy,42*u,KFColor(0xFFFFFF),alpha); tx+=hw+gap; }
+            shadowtext(font,e.victim,tx,cy,namepx,va,alpha);
+            y+=height+3*u;
+        }
+    }
     glMatrixMode(GL_MODELVIEW);
     glPopMatrix();
-
     glMatrixMode(GL_PROJECTION);
     glPopMatrix();
-
-    glMatrixMode(GL_MODELVIEW);
+    glMatrixMode(previousmatrix);
+    glPopClientAttrib();
+    glPopAttrib();
 }

@@ -1,6 +1,7 @@
 // client.cpp, mostly network related client game code
 // SIKOUT OF MY CODES
 #include "cube.h"
+#include "killfeed.h"
 #include "bot/bot.h"
 #include "voicechat.h"
 
@@ -325,6 +326,7 @@ void disconnect(int onlyclean, int async)
         loopv(players) zapplayer(players[i]);
         clearvote();
         audiomgr.clearworldsounds(false);
+        killfeed_clear();
         localdisconnect();
     }
     if(!onlyclean) localconnect();
@@ -947,3 +949,4 @@ COMMANDF(timestring, "", ()
 COMMANDF(millis, "", () { intret(totalmillis); });
 
 COMMANDN(setclipboardtext, SDL_SetClipboardText, "s");
+

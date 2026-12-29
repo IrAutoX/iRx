@@ -1073,10 +1073,14 @@ void dokill(playerent *pl, playerent *act, bool gib, int gun)
     }
 
     killfeed_add(
-        aname,
-        pname,
+        act->name,
+        pl->name,
         gun,
-        headshot && pl != act
+        headshot && gun != GUN_GRENADE && pl != act,
+        m_teammode ? act->team : TEAM_SPECT,
+        m_teammode ? pl->team : TEAM_SPECT,
+        pl == act,
+        act == player1
     );
 
     if(pl == act || isteam(pl->team, act->team))
@@ -1283,6 +1287,7 @@ void startmap(const char *name, bool reset, bool norespawn)   // called just aft
 
     if(norespawn) return;
 
+    killfeed_clear();
     sendmapidenttoserver = true;
     if(m_botmode) BotManager.BeginMap(name);
     else kickallbots();

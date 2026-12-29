@@ -1,6 +1,7 @@
 // rendergl.cpp: core opengl rendering stuff
 
 #include "cube.h"
+#include "killfeed.h"
 #include "bot/bot.h"
 
 bool hasTE = false, hasMT = false, hasMDA = false, hasDRE = false, hasstencil = false, hasST2 = false, hasSTW = false, hasSTS = false, hasAF;
@@ -1139,6 +1140,7 @@ void drawminimap(int w, int h)
 
 void cleanupgl()
 {
+    killfeed_cleanup();
     if(reflecttex) glDeleteTextures(1, &reflecttex);
     if(refracttex) glDeleteTextures(1, &refracttex);
     if(minimaptex) glDeleteTextures(1, &minimaptex);
@@ -1413,4 +1415,5 @@ void gl_drawframe(int w, int h, float changelod, float curfps, int elapsed)
 
     undodynlights();
 }
+
 
