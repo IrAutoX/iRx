@@ -1076,7 +1076,7 @@ void dokill(playerent *pl, playerent *act, bool gib, int gun)
         aname,
         pname,
         gun,
-        gib && pl != act
+        headshot && pl != act
     );
 
     if(pl == act || isteam(pl->team, act->team))
