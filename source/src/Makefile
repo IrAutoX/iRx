@@ -106,6 +106,7 @@ CLIENT_OBJS= \
 	texture.o \
 	IrAutoXSDK.o \
 	killfeed.o \
+	miniscoreboard.o \
 	damagenumbers.o \
 	voicechat.o \
 	discord_presence.o \
@@ -449,3 +450,4 @@ command-standalone.o: vote.h console.h protos.h
 master-standalone.o: cube.h platform.h tools.h geom.h model.h protocol.h
 master-standalone.o: sound.h weapon.h entity.h world.h command.h varray.h
 master-standalone.o: vote.h console.h protos.h
+

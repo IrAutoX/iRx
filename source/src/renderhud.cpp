@@ -2,6 +2,7 @@
 
 #include "cube.h"
 #include "killfeed.h"
+#include "miniscoreboard.h"
 #include "damagenumbers.h"
 #include "voicechat.h"
 void drawicon(Texture *tex, float x, float y, float s, int col, int row, float ts)
@@ -1299,6 +1300,7 @@ if(command)
 voicechat_render();
 damage_numbers_render();
 killfeed_render();
+miniscoreboard_render();
 
 glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
 glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);

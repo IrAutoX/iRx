@@ -2,7 +2,7 @@
 
 The native OpenGL kill feed uses the supplied plugin's colors, gradient, spacing,
 six-slot queue and six-second lifetime. The three newest entries are displayed
-using the original iRx anchor (right margin 18, y = VIRTH/2 - 125). The existing iRx logo is retained.
+using the original iRx anchor (right margin 18, y = VIRTH/2 - 125). The independent native MI mini-scoreboard replaces the former iRx logo.
 All four supplied text faces and the icon face are embedded as zlib-compressed
 alpha bitmap atlases in `source/src/killfeed_atlas.h`. No TTF, PNG, web engine
 or Noesis dependency is needed at runtime.
