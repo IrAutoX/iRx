@@ -1033,8 +1033,8 @@ static void offlineroundcheck()
         }
         else if(r.phase == ROUND_BREAK) { r.wait(); publishoffline(); }
     }
-    if(roundphase == ROUND_START || roundphase == ROUND_LIVE)
-        publishoffline();
+    // Round state is published at each transition above. Re-publishing it every
+    // frame needlessly refreshes HUD state and adds work during round changes.
 }
 
 void respawnself()
