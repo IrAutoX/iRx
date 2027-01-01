@@ -402,6 +402,25 @@ public:
     }
 };
 
+struct RoundCarry
+{
+    int primary, ammo, mag;
+    RoundCarry() : primary(GUN_PISTOL), ammo(0), mag(0) {}
+    void capture(const playerstate &s, bool survived)
+    {
+        primary = GUN_PISTOL; ammo = mag = 0;
+        if(!survived || s.primary < GUN_CARBINE || s.primary > GUN_ASSAULT ||
+           !roundkeepweapon(survived, s.ammo[s.primary], s.mag[s.primary])) return;
+        primary = s.primary; ammo = max(0, s.ammo[primary]); mag = max(0, s.mag[primary]);
+    }
+    void restore(playerstate &s) const
+    {
+        if(primary == GUN_PISTOL) return;
+        s.primary = s.gunselect = primary;
+        s.ammo[primary] = ammo; s.mag[primary] = mag;
+    }
+};
+
 // Shared inventory mutation: callers own mode, phase and life validation.
 inline int purchaseequipment(playerstate &gs, BuyAccount &account, int item)
 {
@@ -423,7 +442,7 @@ inline int purchaseequipment(playerstate &gs, BuyAccount &account, int item)
         gs.mag[gun] = magsize(gun);
         gs.ammo[gun] = max(0, ammostats[gun].start - gs.mag[gun]);
     }
-    else if(item == BUY_GRENADE) { ++gs.mag[GUN_GRENADE]; ++account.grenades; }
+    else if(item == BUY_GRENADE) { ++gs.mag[GUN_GRENADE]; ++account.grenades; gs.gunselect = GUN_GRENADE; }
     else if(item == BUY_ARMOUR) gs.armour = 100;
     else if(item == BUY_AMMO)
     {
@@ -493,6 +512,7 @@ public:
         maxspeed = 16.0f;
         skin_noteam = skin_cla = skin_rvsf = NULL;
         loopi(2) nextskin[i] = 0;
+        loopi(NUMGUNS) weapons[i] = NULL;
         respawn();
     }
 
@@ -539,12 +559,17 @@ public:
         dynent::reset();
         playerstate::respawn();
         history.reset();
-        if(weaponsel) weaponsel->reset();
+        loopi(NUMGUNS) if(weapons[i])
+        {
+            weapons[i]->reset();
+            weapons[i]->reloading = weapons[i]->shots = 0;
+        }
+        nextweaponsel = prevweaponsel = weaponsel = weapons[GUN_PISTOL];
         lastaction = 0;
         lastattackweapon = NULL;
         attacking = false;
         extern int lastmillis;
-        weaponchanging = lastmillis - weapons[gunselect]->weaponchangetime/2; // 2011jan16:ft: for a little no-shoot after spawn
+        weaponchanging = lastmillis - weapon::weaponchangetime/2; // 2011jan16:ft: for a little no-shoot after spawn
         resetspec();
         eardamagemillis = 0;
         eyeheight = maxeyeheight;
@@ -561,7 +586,7 @@ public:
     void spawnstate(int gamemode)
     {
         playerstate::spawnstate(gamemode);
-        prevweaponsel = weaponsel = weapons[gunselect];
+        nextweaponsel = prevweaponsel = weaponsel = weapons[gunselect];
         primweap = weapons[primary];
         nextprimweap = weapons[nextprimary];
         curskin = nextskin[team_base(team)];
@@ -582,7 +607,7 @@ public:
     {
         if(!w) return;
         extern int lastmillis;
-        weaponsel->ondeselecting();
+        if(weaponsel) weaponsel->ondeselecting();
         weaponchanging = lastmillis;
         nextweaponsel = w;
         w->onselecting(sound);

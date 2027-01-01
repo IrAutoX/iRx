@@ -29,10 +29,14 @@ int buypoints = BUY_START_POINTS;
 static int buyrevision = 0;
 static TeamRound offlineRound;
 static bool offlineMatchExpired = false;
+static bool jointeamqueued = false;
+static int jointeamrequest = -1;
 int roundplatebegin = -1;
 
 void resetroundstate()
 {
+    closemenu("irx_team");
+    jointeamqueued = false; jointeamrequest = -1;
     offlineRound.reset();
     offlineMatchExpired = false;
     roundplatebegin = -1;
@@ -59,7 +63,9 @@ void updateroundstate(int phase, int a, int b, int remaining, int winner)
     if(phase == ROUND_BREAK && roundphase != ROUND_BREAK)
     {
         closemenu("irx_buy");
+        clearbounceents();
         showscores(false);
+        if(player1) { player1->attacking = false; player1->weaponchanging = 0; }
         roundplatebegin = lastmillis;
         arenaintermission = lastmillis;
     }
@@ -107,15 +113,26 @@ void updatebuypoints(int points, int result, int item)
     else if(result == BUY_INVALID) hudoutf("Invalid purchase");
 }
 
+void equipboughtweapon(playerent *d, int selected)
+{
+    if(!d || !valid_weapon(selected) || !d->weapons[selected]) return;
+    if(d->weaponsel && d->weaponsel->type == selected) return;
+    d->attacking = false;
+    d->weaponchanging = 0;
+    d->weaponswitch(d->weapons[selected], d == player1);
+    d->selectweapon(selected);
+    d->nextweaponsel = d->weaponsel;
+    // The acquired gun appears immediately and animates up into view.
+    d->weaponchanging = max(1, lastmillis - weapon::weaponchangetime/2);
+}
 static int localpurchase(playerent *d, int item)
 {
     int result = purchaseequipment(*d, d->offlineaccount, item);
     if(result == BUY_OK)
     {
         d->setprimary(d->primary);
-        d->selectweapon(d->gunselect);
-        d->nextweaponsel = d->weaponsel;
-        d->weaponchanging = 0;
+        if(d == player1) equipboughtweapon(d, d->gunselect);
+        else { d->selectweapon(d->gunselect); d->nextweaponsel = d->weaponsel; d->weaponchanging = 0; }
     }
     if(d == player1) updatebuypoints(d->offlineaccount.points, result, item);
     return result;
@@ -148,17 +165,47 @@ static bool __cdecl buyshopkey(void *, int code, bool down)
     return false;
 }
 
+void queueteamselect() { if(m_networkround && multiplayer(NULL) && !watchingdemo) jointeamqueued = true; }
+void confirmteamselect(int team)
+{
+    if(team_isactive(team) && team == jointeamrequest)
+    {
+        jointeamrequest = -1;
+        closemenu("irx_team");
+    }
+}
+void denyteamselect() { jointeamrequest = -1; }
+void requestteamselect(int team)
+{
+    if(!m_networkround || !multiplayer(NULL) || !team_isactive(team)) return;
+    if(team == player1->team) { closemenu("irx_team"); return; }
+    if(jointeamrequest >= 0) return;
+    jointeamrequest = team;
+    addmsg(SV_SWITCHTEAM, "ri", team);
+}
+static bool __cdecl teamshopkey(void *, int code, bool down)
+{
+    if(!down) return false;
+    if(code == SDLK_1 || code == SDLK_2) { requestteamselect(code == SDLK_1 ? TEAM_CLA : TEAM_RVSF); return true; }
+    return false;
+}
+static void __cdecl refreshteamshop(void *menu, bool init)
+{
+    if(!init) return;
+    menureset(menu);
+    menuitemteam(menu, "Crime", TEAM_CLA);
+    menuitemteam(menu, "Counter", TEAM_RVSF);
+}
+static void openteamshop()
+{
+    addmenu("irx_team", "iRx / SELECT SQUAD", true, refreshteamshop, teamshopkey);
+    showmenu("irx_team");
+}
+COMMANDF(irxteam, "", () { if(m_networkround && multiplayer(NULL)) openteamshop(); });
+
 static void __cdecl refreshbuyshop(void *menu, bool init)
 {
-    static int revision = -1, seconds = -1;
-    int now = buyseconds();
-    if(!canbuy()) { if(seconds != -2) { menuheader(menu, newstring("PURCHASE WINDOW CLOSED"), newstring("B / ESC Close"), true); seconds = -2; } return; }
-    if(!init && revision == buyrevision && seconds == now) return;
-    revision = buyrevision;
-    seconds = now;
-    defformatstring(header)("%s  |  %d PTS  |  %ds", player1->team == TEAM_CLA ? "CRIME / RED" : "COUNTER / BLUE", buypoints, now);
-    menuheader(menu, newstring(header), newstring("1-8 Purchase   B / ESC Close"), true);
-    if(!init) return; // the item list is stable; avoid resetting selection during a purchase
+    if(!init) return;
     menureset(menu);
     loopi(BUY_NUM)
     {
@@ -596,7 +643,9 @@ void deathstate(playerent *pl)
     pl->move = pl->strafe = 0;
     pl->pitch = pl->roll = pl->movroll = pl->effroll = 0;
     pl->attacking = false;
-    pl->weaponsel->onownerdies();
+    if(pl->weaponsel) pl->weaponsel->onownerdies();
+    pl->weaponchanging = 0;
+    pl->nextweaponsel = pl->weaponsel;
 
     if(pl==player1)
     {
@@ -845,11 +894,17 @@ void updateworld(int curtime, int lastmillis)        // main game update loop
 
     syncentchanges();
     physicsframe();
-    checkweaponstate();
+    if(!m_roundtdm || roundphase == ROUND_LIVE || roundphase == ROUND_START) checkweaponstate();
     if(getclientnum()>=0 && (!m_roundtdm || roundphase == ROUND_LIVE)) shoot(player1, worldpos);     // only shoot when connected to server
-    movebounceents();
+    if(!m_roundtdm || roundphase == ROUND_LIVE) movebounceents();
     moveotherplayers();
     gets2c();
+    if(jointeamqueued)
+    {
+        jointeamqueued = false;
+        if(m_networkround && multiplayer(NULL) && !watchingdemo && team_isspect(player1->team)) openteamshop();
+    }
+    if(m_roundtdm && !canbuy()) closemenu("irx_buy");
     showrespawntimer();
 
     // Added by Rick: let bots think
@@ -1005,9 +1060,18 @@ static void offlineroundcheck()
         }
         if(r.canStart(now, now+1, present[0], present[1]))
         {
+            bool completed = r.phase == ROUND_BREAK;
             r.begin(now);
             clearbounceents();
             closemenu("irx_buy");
+            RoundCarry owncarry;
+            owncarry.capture(*player1, player1->state == CS_ALIVE && completed);
+            vector<RoundCarry> carry;
+            loopv(bots)
+            {
+                RoundCarry &c = carry.add();
+                if(bots[i]) c.capture(*bots[i], bots[i]->state == CS_ALIVE && completed);
+            }
             // Retire the entire old roster before selecting any new spawn.
             if(team_isactive(player1->team)) player1->state = CS_DEAD;
             loopv(bots) if(bots[i]) bots[i]->state = CS_DEAD;
@@ -1016,17 +1080,26 @@ static void offlineroundcheck()
             {
                 showscores(false); setscope(false); lasthit = 0;
                 spawnplayer(player1); ++player1->lifesequence;
+                owncarry.restore(*player1);
+                player1->setprimary(player1->primary); player1->selectweapon(player1->gunselect);
+                player1->nextweaponsel = player1->weaponsel;
                 player1->offlineaccount.round();
             }
             loopv(bots) if(bots[i] && bots[i]->pBot && team_isactive(bots[i]->team))
             {
                 botent *d = bots[i];
                 d->pBot->Spawn(); ++d->lifesequence; d->offlineaccount.round();
-                // Bots buy actual inventory from their own balance, not a free preset.
-                int preferred = rnd(5);
-                if(localpurchase(d, preferred) != BUY_OK) localpurchase(d, BUY_SHOTGUN);
+                carry[i].restore(*d); d->setprimary(d->primary); d->selectweapon(d->gunselect);
+                d->nextweaponsel = d->weaponsel;
+                // Bots purchase only when they did not retain a usable primary.
+                if(d->primary == GUN_PISTOL)
+                {
+                    int preferred = rnd(5);
+                    if(localpurchase(d, preferred) != BUY_OK) localpurchase(d, BUY_SHOTGUN);
+                }
                 if(d->offlineaccount.points >= buyprice(BUY_ARMOUR)) localpurchase(d, BUY_ARMOUR);
                 if(d->offlineaccount.points >= 500) localpurchase(d, BUY_GRENADE);
+                d->selectweapon(d->primary); d->nextweaponsel = d->weaponsel;
             }
             updatebuypoints(player1->offlineaccount.points, BUY_SYNC, -1);
             publishoffline();

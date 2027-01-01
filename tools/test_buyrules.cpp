@@ -3,6 +3,10 @@
 #include <cstdio>
 int main()
 {
+    assert(roundkeepweapon(true, 0, 1));
+    assert(roundkeepweapon(true, 1, 0));
+    assert(!roundkeepweapon(false, 30, 30));
+    assert(!roundkeepweapon(true, 0, 0));
     BuyAccount a;
     assert(a.points == BUY_START_POINTS);
     assert(!a.spend(-1) && !a.spend(BUY_NUM));

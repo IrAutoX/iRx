@@ -22,6 +22,11 @@ inline bool buywindow(int phase, int elapsed)
 {
     return phase == ROUND_START || (phase == ROUND_LIVE && elapsed >= 0 && elapsed < BUY_WINDOW);
 }
+// Never keep equipment from a lost life or a completely empty primary.
+inline bool roundkeepweapon(bool survived, int reserve, int magazine)
+{
+    return survived && (reserve > 0 || magazine > 0);
+}
 struct BuyAccount
 {
     int points, grenades;

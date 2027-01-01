@@ -497,6 +497,7 @@ void parsemessages(int cn, playerent *d, ucharbuf &p, bool demo = false)
                 srvgamesalt = getint(p);
                 localwrongmap = !changemapserv(text, mode, downloadable, revision);
                 if(m_arena && joining > 1 && !watchingdemo) deathstate(player1);
+                if(joining && !localwrongmap) queueteamselect();
                 break;
             }
 
@@ -1037,7 +1038,8 @@ void parsemessages(int cn, playerent *d, ucharbuf &p, bool demo = false)
                 s->armour = armour;
                 s->setprimary(primary);
                 loopi(NUMGUNS) { s->ammo[i] = max(0, ammo[i]); s->mag[i] = max(0, mag[i]); }
-                if(s->gunselect != selected)
+                if(s == player1) equipboughtweapon(s, selected);
+                else if(!s->weaponsel || s->weaponsel->type != selected)
                 {
                     s->selectweapon(selected);
                     s->weaponchanging = 0;
@@ -1082,6 +1084,7 @@ void parsemessages(int cn, playerent *d, ucharbuf &p, bool demo = false)
                 if(m_botround) break;
                 playerent *d = cn==getclientnum() ? player1 : newclient(cn);
                 if(!d) break;
+                if(m_roundtdm && d->state == CS_DEAD) break;
                 deathstate(d);
                 break;
             }
@@ -1112,6 +1115,7 @@ void parsemessages(int cn, playerent *d, ucharbuf &p, bool demo = false)
             case SV_TEAMDENY:
             {
                 int t = getint(p);
+                denyteamselect();
                 if(m_teammode)
                 {
                     if(team_isvalid(t)) conoutf("you can't change to team %s", team_string(t));
@@ -1175,6 +1179,7 @@ void parsemessages(int cn, playerent *d, ucharbuf &p, bool demo = false)
                     else if(d->team != fnt && ftr == FTR_PLAYERWISH && !team_isactive(d->team)) conoutf("%s changed to active play", you ? "you" : colorname(d));
                     if(m_botround && d == player1 && d->team != fnt && team_isactive(fnt)) d->state = CS_DEAD;
                     d->team = fnt;
+                    if(you) confirmteamselect(fnt);
                     if(team_isspect(d->team)) d->state = CS_SPECTATE;
                 }
                 break;

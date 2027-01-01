@@ -1057,13 +1057,14 @@ void sendspawnpacket(client *c)
         NUMGUNS, gs.ammo, NUMGUNS, gs.mag);
 }
 
-void sendspawn(client *c)
+void sendspawn(client *c, const RoundCarry *carry = NULL)
 {
     if(m_botround || (m_networkround && !sg->roundspawning)) return;
     if(team_isspect(c->team)) return;
     clientstate &gs = c->state;
     gs.respawn();
     gs.spawnstate(sg->smode);
+    if(carry) carry->restore(gs);
     gs.lifesequence++;
     gs.buyaccount.round();
     gs.lastspawn = sg->gamemillis;
@@ -2055,11 +2056,19 @@ void roundtdmcheck()
         }
         if(r.canStart(now, sg->gamelimit, present[0], present[1]))
         {
+            bool completed = r.phase == ROUND_BREAK;
             r.begin(now);
             sg->arenaround = 0;
             distributespawns();
             checkitemspawns(60*1000);
             sendroundstate();
+            vector<RoundCarry> carry;
+            loopv(clients)
+            {
+                RoundCarry &entry = carry.add();
+                client *c = clients[i];
+                if(c && c->type != ST_EMPTY) entry.capture(c->state, completed && c->state.state == CS_ALIVE);
+            }
             // Phase 1: retire all previous lives and stale round events.
             loopv(clients)
             {
@@ -2079,7 +2088,7 @@ void roundtdmcheck()
             {
                 client *c = clients[i];
                 if(c->type != ST_EMPTY && c->isauthed && c->isonrightmap && team_isactive(c->team))
-                    sendspawn(c);
+                    sendspawn(c, &carry[i]);
             }
             sg->roundspawning = false;
         }
@@ -4047,7 +4056,7 @@ void process(ENetPacket *packet, int sender, int chan)
                     bool spawn = false;
                     if(team_isspect(cl->team))
                     {
-                        if(numclients() < 2 && !m_demo && sg->mastermode != MM_MATCH) // spawn on empty servers
+                        if(numclients() < 2 && !m_demo && !m_networkround && sg->mastermode != MM_MATCH) // spawn on empty servers
                         {
                             spawn = updateclientteam(cl->clientnum, TEAM_ANYACTIVE, FTR_INFO);
                         }
