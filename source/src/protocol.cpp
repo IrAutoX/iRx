@@ -607,7 +607,7 @@ static const int msgsizes[] =               // size inclusive message token, 0 f
     SV_PAUSEMODE, 1,
     SV_GETVITA, 2, SV_VITADATA, 0,
     SV_VOICE, 0,
-    SV_ROUNDSTATE, 6,    
+    SV_ROUNDSTATE, 6, SV_BUY, 3, SV_BUYPOINTS, 4, SV_BUYLOADOUT, 24,    
     -1
 };
 
@@ -629,7 +629,7 @@ static const int lastclactions[] =               // actions for afk checking
     SV_SHOOT, SV_EXPLODE, SV_SUICIDE, SV_RELOAD,
     SV_SPAWN,
     SV_SENDMAP, SV_RECVMAP, SV_REMOVEMAP,
-    SV_WEAPCHANGE, SV_PRIMARYWEAP,
+    SV_WEAPCHANGE, SV_PRIMARYWEAP, SV_BUY,
     SV_SETADMIN,
     SV_CALLVOTE, SV_VOTE,
     SV_LISTDEMOS, SV_GETDEMO,
@@ -680,4 +680,5 @@ const char *disc_reason(int reason)
     }
     return res;
 }
+
 

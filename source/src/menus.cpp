@@ -1294,7 +1294,14 @@ void rendermenumdl()
         a[0].tag = "tag_weapon";
     }
     float scale = (m.scale ? m.scale * 0.04f: 1.0f) * 0.25f;
-    rendermodel(isplayermodel ? "playermodels" : m.mdl, m.anim|ANIM_DYNALLOC, tex, -1, pos, 0, yaw, pitch, 0, 0, NULL, a, scale);
+    const char *previewmdl = m.mdl;
+    if(isplayermodel)
+    {
+        if(!strncmp(m.mdl, "playermodels/CLA", strlen("playermodels/CLA"))) previewmdl = "playermodels/crime";
+        else if(!strncmp(m.mdl, "playermodels/custom", strlen("playermodels/custom"))) previewmdl = "playermodels/legacy";
+        else previewmdl = "playermodels";
+    }
+    rendermodel(previewmdl, m.anim|ANIM_DYNALLOC, tex, -1, pos, 0, yaw, pitch, 0, 0, NULL, a, scale);
 
     glPopMatrix();
     dimeditinfopanel = 0;

@@ -25,9 +25,14 @@ bool intermission = false;
 int arenaintermission = 0;
 int roundphase = ROUND_WAIT, roundwins[2] = {0, 0}, roundwinner = -1;
 static int roundms = 0, roundupdated = 0;
+int buypoints = BUY_START_POINTS;
+static int buyrevision = 0;
 
 void resetroundstate()
 {
+    buypoints = BUY_START_POINTS;
+    ++buyrevision;
+    closemenu("irx_buy");
     roundphase = ROUND_WAIT;
     roundwins[0] = roundwins[1] = roundms = 0;
     roundwinner = -1;
@@ -47,8 +52,9 @@ void updateroundstate(int phase, int a, int b, int remaining, int winner)
     if(roundphase != phase || roundwins[0] != a || roundwins[1] != b) needscoresreorder = true;
     if(phase == ROUND_BREAK && roundphase != ROUND_BREAK)
     {
+        closemenu("irx_buy");
         if(winner >= 0)
-            hudoutf("ROUND OVER - %s TEAM (%s) WINS!", winner == TEAM_RVSF ? "BLUE" : "RED", team_string(winner));
+            hudoutf("ROUND OVER - %s TEAM (%s) WINS!", winner == TEAM_RVSF ? "BLUE" : "RED", winner == TEAM_RVSF ? "COUNTER" : "CRIME");
         else hudoutf("ROUND OVER - DRAW!");
         arenaintermission = lastmillis;
     }
@@ -69,6 +75,90 @@ struct serverstate servstate = { 0 };
 
 playerent *player1 = newplayerent();          // our client
 vector<playerent *> players;                  // other clients
+
+int buyseconds()
+{
+    if(roundphase == ROUND_START) return BUY_WINDOW/1000;
+    if(roundphase != ROUND_LIVE) return 0;
+    return max(0, BUY_WINDOW - (ROUND_DURATION - roundremaining()) + 999)/1000;
+}
+
+static bool canbuy()
+{
+    return m_roundtdm && !intermission && team_isactive(player1->team) &&
+        player1->state == CS_ALIVE && buywindow(roundphase, ROUND_DURATION - roundremaining());
+}
+
+void updatebuypoints(int points, int result, int item)
+{
+    if(!m_roundtdm || points < 0 || points > BUY_MAX_POINTS || result < BUY_SYNC || result > BUY_INVALID) return;
+    buypoints = points;
+    ++buyrevision;
+    if(result == BUY_OK) hudoutf("Purchased %s | %d pts left", buyname(item), points);
+    else if(result == BUY_FUNDS) hudoutf("Not enough points");
+    else if(result == BUY_CLOSED) { hudoutf("Buy window closed"); closemenu("irx_buy"); }
+    else if(result == BUY_FULL) hudoutf("Already equipped or full");
+    else if(result == BUY_INVALID) hudoutf("Invalid purchase");
+}
+
+static void requestbuy(int item)
+{
+    if(canbuy() && buyprice(item))
+        addmsg(SV_BUY, "rii", item, player1->lifesequence);
+    else hudoutf("Buy window closed");
+}
+
+void buyitem(int *item)
+{
+    requestbuy(*item);
+    intret(-1); // keep panel open after an item is selected
+}
+COMMAND(buyitem, "i");
+
+static bool __cdecl buyshopkey(void *, int code, bool down)
+{
+    if(!down) return false;
+    if(code == SDLK_b) { closemenu("irx_buy"); return true; }
+    if(code >= SDLK_1 && code <= SDLK_8)
+    {
+        int item = code - SDLK_1;
+        requestbuy(item);
+        return true;
+    }
+    return false;
+}
+
+static void __cdecl refreshbuyshop(void *menu, bool init)
+{
+    static int revision = -1, seconds = -1;
+    int now = buyseconds();
+    if(!canbuy()) { if(seconds != -2) { menuheader(menu, newstring("PURCHASE WINDOW CLOSED"), newstring("B / ESC Close"), true); seconds = -2; } return; }
+    if(!init && revision == buyrevision && seconds == now) return;
+    revision = buyrevision;
+    seconds = now;
+    defformatstring(header)("%s  |  %d PTS  |  %ds", player1->team == TEAM_CLA ? "CRIME / RED" : "COUNTER / BLUE", buypoints, now);
+    menuheader(menu, newstring(header), newstring("1-8 Purchase   B / ESC Close"), true);
+    if(!init) return; // the item list is stable; avoid resetting selection during a purchase
+    menureset(menu);
+    loopi(BUY_NUM)
+    {
+        defformatstring(line)("%d. %s\n%d pts", i+1, buyname(i), buyprice(i));
+        defformatstring(action)("buyitem %d", i);
+        const char *description = i <= BUY_ASSAULT ? "Equip primary weapon with ammunition" :
+            (i == BUY_GRENADE ? "Up to two purchases per round" : (i == BUY_ARMOUR ? "Restore body armour to 100" : "Fill primary and pistol reserves"));
+        menuitemowned(menu, line, action, description);
+    }
+}
+
+bool openbuyshop()
+{
+    if(!m_roundtdm) return false;
+    if(!canbuy()) { hudoutf("Buy only after spawn during the purchase window"); return true; }
+    addmenu("irx_buy", "iRx / EQUIPMENT TERMINAL", true, refreshbuyshop, buyshopkey);
+    showmenu("irx_buy");
+    return true;
+}
+COMMANDF(buymenu, "", (void) { openbuyshop(); });
 
 int lastmillis = 0, totalmillis = 0, skipmillis = 0;
 int lasthit = 0;
@@ -833,6 +923,8 @@ void spawnplayer(playerent *d)
 
 void respawnself()
 {
+    // Round participants are spawned by the server, not by the attack key.
+    if(m_roundtdm && team_isactive(player1->team)) return;
     if( m_mp(gamemode) ) addmsg(SV_TRYSPAWN, "r");
     else
     {
@@ -2019,3 +2111,4 @@ void serverextension(char *ext, char *args)
     else addmsg(SV_EXTENSION, "rsi", ext, n);
 }
 COMMAND(serverextension, "ss");
+

@@ -37,7 +37,7 @@ void processevent(client *c, shotevent &e)
 {
     clientstate &gs = c->state;
     int wait = e.millis - gs.lastshot;
-    if(!gs.isalive(sg->gamemillis) ||
+    if((m_roundtdm && sg->round.phase != ROUND_LIVE) || !gs.isalive(sg->gamemillis) ||
        !valid_weapon(e.gun) ||
        wait<gs.gunwait[e.gun] ||
        gs.mag[e.gun]<=0)
@@ -116,7 +116,7 @@ void processevent(client *c, suicideevent &e)
 void processevent(client *c, pickupevent &e)
 {
     clientstate &gs = c->state;
-    if(m_mp(gamemode) && !gs.isalive(sg->gamemillis)) return;
+    if(m_roundtdm || (m_mp(gamemode) && !gs.isalive(sg->gamemillis))) return;
     serverpickup(e.ent, c->clientnum);
 }
 
@@ -151,7 +151,7 @@ void processevent(client *c, reloadevent &e)
 void processevent(client *c, akimboevent &e)
 {
     clientstate &gs = c->state;
-    if(!gs.isalive(sg->gamemillis) || gs.akimbomillis) return;
+    if(m_roundtdm || !gs.isalive(sg->gamemillis) || gs.akimbomillis) return;
     gs.akimbomillis = e.millis+30000;
 }
 
@@ -192,4 +192,5 @@ void processevents()
         }
     }
 }
+
 

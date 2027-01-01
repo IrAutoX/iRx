@@ -550,6 +550,10 @@ extern mapdim_s clmapdims;
 extern int sessionid;
 extern int roundphase, roundwins[2], roundwinner;
 extern int roundremaining();
+extern int buypoints;
+extern int buyseconds();
+extern bool openbuyshop();
+extern void updatebuypoints(int points, int result, int item);
 extern void resetroundstate();
 extern void updateroundstate(int phase, int a, int b, int remaining, int winner);
 extern int gametimecurrent;
@@ -1323,4 +1327,5 @@ struct servercommandline
         return true;
     }
 };
+
 

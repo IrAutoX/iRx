@@ -2,7 +2,7 @@
 #define IRX_ROUNDRULES_H
 
 enum { ROUND_WAIT, ROUND_LIVE, ROUND_BREAK, ROUND_START };
-enum { ROUND_DURATION = 115000, ROUND_DELAY = 5000, ROUND_SPAWN_GRACE = 5000 };
+enum { ROUND_DURATION = 115000, ROUND_DELAY = 5000, ROUND_SPAWN_GRACE = 5000, ROUND_PREPARE = 3000 };
 
 // Authoritative team elimination rules; all times use the server game clock.
 struct TeamRound
@@ -25,7 +25,8 @@ struct TeamRound
     }
     bool ready(int now, int pending, int a, int b) const
     {
-        return phase == ROUND_START && a > 0 && b > 0 && (!pending || now >= deadline);
+        return phase == ROUND_START && a > 0 && b > 0 &&
+            now >= deadline - ROUND_SPAWN_GRACE + ROUND_PREPARE && (!pending || now >= deadline);
     }
     void fight(int now)
     {
@@ -48,3 +49,4 @@ struct TeamRound
     }
 };
 #endif
+

@@ -117,6 +117,7 @@ struct clientstate : playerstate
     projectilestate<8> grenades;
     int akimbomillis;
     bool scoped;
+    BuyAccount buyaccount;
     int flagscore, frags, teamkills, deaths, shotdamage, damage, events, lastdisc, reconnections;
     int suicides, friendlyfire, enemyfire, goodflags, antiflags; // match only vita replacement
 
@@ -137,6 +138,7 @@ struct clientstate : playerstate
     void reset()
     {
         state = CS_DEAD;
+        buyaccount.reset();
         lifesequence = -1;
         grenades.reset();
         akimbomillis = 0;
@@ -163,17 +165,19 @@ struct savedscore
 {
     string name;
     uint ip;
-    int frags, flagscore, deaths, teamkills, shotdamage, damage, team, events, lastdisc, reconnections;
+    int frags, flagscore, deaths, teamkills, shotdamage, damage, team, events, lastdisc, reconnections, buypoints;
     bool valid, forced;
 
     void reset()
     {
         // to avoid 2 connections with the same score... this can disrupt some laggers that eventually produces 2 connections (but it is rare)
         frags = flagscore = deaths = teamkills = shotdamage = damage = events = lastdisc = reconnections = 0;
+        buypoints = BUY_START_POINTS;
     }
 
     void save(clientstate &cs, int t)
     {
+        buypoints = cs.buyaccount.points;
         frags = cs.frags;
         flagscore = cs.flagscore;
         deaths = cs.deaths;
@@ -190,6 +194,7 @@ struct savedscore
 
     void restore(clientstate &cs)
     {
+        cs.buyaccount.points = buypoints;
         cs.frags = frags;
         cs.flagscore = flagscore;
         cs.deaths = deaths;
@@ -289,7 +294,9 @@ struct client                   // server side version of "dynent" type
 
     void mapchange(bool getmap = false)
     {
+        int points = state.buyaccount.points;
         state.reset();
+        if(getmap) state.buyaccount.points = points;
         events.setsize(0);
         overflow = 0;
         timesync = false;
@@ -447,7 +454,7 @@ const char *messagenames[SV_NUM] =
     "SV_CLIENT",
     "SV_EXTENSION",
     "SV_MAPIDENT", "SV_DEMOCHECKSUM", "SV_DEMOSIGNATURE",
-    "SV_PAUSEMODE", "SV_GETVITA", "SV_VITADATA", "SV_VOICE", "SV_SERIAL", "SV_ROUNDSTATE"
+    "SV_PAUSEMODE", "SV_GETVITA", "SV_VITADATA", "SV_VOICE", "SV_SERIAL", "SV_ROUNDSTATE", "SV_BUY", "SV_BUYPOINTS", "SV_BUYLOADOUT"
 };
 
 const char *entnames[] =
@@ -671,3 +678,4 @@ soundcfgitem soundcfg[S_NULL] =
     { "misc/gum", "Godlike", 100, 0, 0, S_GODLIKE, C(OTHER) },	
 };
 #undef C
+

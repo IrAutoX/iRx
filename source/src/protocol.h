@@ -1,4 +1,5 @@
 #include "roundrules.h"
+#include "buyrules.h"
 
 #define MAXCLIENTS 256                  // in a multiplayer game, can be arbitrarily changed
 #define MAXPLAYERS 32                   // in a multiplayer game, can be arbitrarily changed
@@ -9,7 +10,7 @@
 #define CUBE_SERVINFO_PORT(serverport) (serverport+1)
 #define CUBE_SERVINFO_TO_SERV_PORT(servinfoport) (servinfoport-1)
 #define CLIENTIPCENSOR 12               // blank out the last 12 bits of client's IPs before telling them to others (compromise between "16" from AC 0.9x and "8" from AC 1.1)
-#define PROTOCOL_VERSION 1302           // bump when protocol changes (use negative numbers for mods!)
+#define PROTOCOL_VERSION 1303           // bump when protocol changes (use negative numbers for mods!)
 #define DEMO_VERSION 2                  // bump when demo format changes
 #define DEMO_MAGIC "ASSAULTCUBE_DEMO"
 #define DEMO_MINTIME 10000              // don't keep demo recordings with less than 10 seconds
@@ -56,6 +57,7 @@ enum
     SV_VOICE,
     SV_SERIAL,
     SV_ROUNDSTATE,
+    SV_BUY, SV_BUYPOINTS, SV_BUYLOADOUT,
     SV_NUM
 };
 
@@ -184,7 +186,7 @@ enum
 #define m_htf         (gamemode==13)
 #define m_ktf         (gamemode==14 || gamemode==15)
 
-#define m_noitems     (m_lms || m_osok)
+#define m_noitems     (m_lms || m_osok || m_roundtdm)
 #define m_noitemsnade (m_lss)
 #define m_nopistol    (m_osok || m_lss)
 #define m_noprimary   (m_pistol || m_lss)
@@ -252,4 +254,5 @@ enum
 #define FTXT__MAPROT        (FTXT_NOWHITE | FTXT_NOCOLOR | FTXT_TOLOWER)
 #define FTXT__SERVPARNAME   (FTXT_NOWHITE | FTXT_NOCOLOR | FTXT_SAFECS)
 #define FTXT__FORMATSTRING  (FTXT_NOWHITE | FTXT_NOCOLOR)
+
 

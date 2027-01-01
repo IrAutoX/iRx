@@ -334,7 +334,7 @@ public:
 
     virtual void spawnstate(int gamemode)
     {
-        if(m_pistol) primary = GUN_PISTOL;
+        if(m_roundtdm || m_pistol) primary = GUN_PISTOL;
         else if(m_osok) primary = GUN_SNIPER;
         else if(m_lss) primary = GUN_KNIFE;
         else primary = nextprimary;
@@ -661,4 +661,5 @@ public:
     void oncollision();
     void onmoved(const vec &dist);
 };
+
 

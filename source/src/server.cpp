@@ -1027,6 +1027,36 @@ void sendservmsgverbose(const char *msg, int cn = -1) // channel server spam her
     sendf(cn, 1, "ris", SV_SERVMSGVERB, msg);
 }
 
+void sendbuypoints(client *c, int result = BUY_SYNC, int item = -1)
+{
+    if(m_roundtdm) sendf(c->clientnum, 1, "ri4", SV_BUYPOINTS, c->state.buyaccount.points, result, item);
+}
+
+void sendbuyloadout(client *c)
+{
+    clientstate &gs = c->state;
+    // Owner gets immediate reliable state. Peers receive the same state in the
+    // client's ordered worldstate stream, after its queued SV_SPAWN.
+    sendf(c->clientnum, 1, "ri6vv", SV_BUYLOADOUT, c->clientnum, gs.lifesequence, gs.primary, gs.gunselect, gs.armour,
+        NUMGUNS, gs.ammo, NUMGUNS, gs.mag);
+    putint(c->messages, SV_BUYLOADOUT);
+    putint(c->messages, c->clientnum);
+    putint(c->messages, gs.lifesequence);
+    putint(c->messages, gs.primary);
+    putint(c->messages, gs.gunselect);
+    putint(c->messages, gs.armour);
+    loopi(NUMGUNS) putint(c->messages, gs.ammo[i]);
+    loopi(NUMGUNS) putint(c->messages, gs.mag[i]);
+}
+
+void sendspawnpacket(client *c)
+{
+    clientstate &gs = c->state;
+    sendf(c->clientnum, 1, "ri7vv", SV_SPAWNSTATE, gs.lifesequence, gs.health, gs.armour,
+        gs.primary, gs.gunselect, m_arena ? c->spawnindex : -1,
+        NUMGUNS, gs.ammo, NUMGUNS, gs.mag);
+}
+
 void sendspawn(client *c)
 {
     if(m_roundtdm && !sg->roundspawning) return;
@@ -1035,11 +1065,10 @@ void sendspawn(client *c)
     gs.respawn();
     gs.spawnstate(sg->smode);
     gs.lifesequence++;
-    sendf(c->clientnum, 1, "ri7vv", SV_SPAWNSTATE, gs.lifesequence,
-        gs.health, gs.armour,
-        gs.primary, gs.gunselect, m_arena ? c->spawnindex : -1,
-        NUMGUNS, gs.ammo, NUMGUNS, gs.mag);
+    gs.buyaccount.round();
     gs.lastspawn = sg->gamemillis;
+    sendspawnpacket(c);
+    sendbuypoints(c);
 }
 
 // simultaneous demo recording, fully buffered
@@ -1919,6 +1948,51 @@ void sendroundstate()
     sg->roundnextsync = sg->gamemillis + 1000;
 }
 
+// Economy is authoritative: a client submits only item and life ID.
+void processbuy(client *c, int item, int life)
+{
+    if(!m_roundtdm) return;
+    clientstate &gs = c->state;
+    if(!team_isactive(c->team) || !c->isauthed || !c->isonrightmap || sg->interm ||
+       gs.state != CS_ALIVE || life != gs.lifesequence ||
+       !buywindow(sg->round.phase, sg->gamemillis - sg->arenaroundstartmillis))
+    {
+        sendbuypoints(c, BUY_CLOSED, item);
+        return;
+    }
+    int price = buyprice(item);
+    if(!price) { sendbuypoints(c, BUY_INVALID, item); return; }
+    if(gs.buyaccount.points < price) { sendbuypoints(c, BUY_FUNDS, item); return; }
+    const int primaryguns[] = { GUN_CARBINE, GUN_SHOTGUN, GUN_SUBGUN, GUN_SNIPER, GUN_ASSAULT };
+    int gun = item >= BUY_CARBINE && item <= BUY_ASSAULT ? primaryguns[item] : -1;
+    if((gun >= 0 && gun == gs.primary) ||
+       (item == BUY_GRENADE && (gs.buyaccount.grenades >= 2 || gs.mag[GUN_GRENADE] >= ammostats[GUN_GRENADE].max)) ||
+       (item == BUY_ARMOUR && gs.armour >= 100) ||
+       (item == BUY_AMMO && gs.ammo[gs.primary] >= ammostats[gs.primary].max &&
+        gs.ammo[GUN_PISTOL] >= ammostats[GUN_PISTOL].max))
+    {
+        sendbuypoints(c, BUY_FULL, item);
+        return;
+    }
+    if(!gs.buyaccount.spend(item)) { sendbuypoints(c, BUY_FUNDS, item); return; }
+    if(gun >= 0)
+    {
+        if(gs.primary != GUN_PISTOL) gs.mag[gs.primary] = gs.ammo[gs.primary] = 0;
+        gs.primary = gs.gunselect = gun;
+        gs.mag[gun] = magsize(gun);
+        gs.ammo[gun] = max(0, ammostats[gun].start - gs.mag[gun]);
+    }
+    else if(item == BUY_GRENADE) { ++gs.mag[GUN_GRENADE]; ++gs.buyaccount.grenades; }
+    else if(item == BUY_ARMOUR) gs.armour = 100;
+    else if(item == BUY_AMMO)
+    {
+        gs.ammo[gs.primary] = ammostats[gs.primary].max;
+        gs.ammo[GUN_PISTOL] = ammostats[GUN_PISTOL].max;
+    }
+    sendbuyloadout(c);
+    sendbuypoints(c, BUY_OK, item);
+}
+
 void roundtdmcheck()
 {
     if(sg->interm) return;
@@ -1935,7 +2009,12 @@ void roundtdmcheck()
         if(r.phase == ROUND_START && c.state.lastspawn >= 0)
         {
             if(now >= r.deadline) forcedeath(&c);
-            else ++pending;
+            else
+            {
+                ++pending;
+                // Reliable resend with the same life sequence; duplicate ACKs are harmless.
+                if(now >= sg->roundnextsync) sendspawnpacket(&c);
+            }
         }
         if(c.state.state == CS_ALIVE) ++alive[c.team];
     }
@@ -1958,7 +2037,7 @@ void roundtdmcheck()
             }
             sendroundstate();
         }
-        else if(!pending || now >= r.deadline)
+        else if((!pending && (!alive[0] || !alive[1])) || now >= r.deadline)
         {
             // A team failed to load; cancel preparation, never award a win.
             loopv(clients)
@@ -1977,6 +2056,13 @@ void roundtdmcheck()
         if(r.resolve(now, alive[0], alive[1]))
         {
             sg->arenaround = r.deadline;
+            loopv(clients)
+            {
+                client *c = clients[i];
+                if(c->type == ST_EMPTY || !c->isauthed || !c->isonrightmap || !team_isactive(c->team)) continue;
+                c->state.buyaccount.credit(r.winner < 0 ? BUY_DRAW_REWARD : (c->team == r.winner ? BUY_WIN_REWARD : BUY_LOSS_REWARD));
+                sendbuypoints(c);
+            }
             sendroundstate();
         }
     }
@@ -2336,6 +2422,11 @@ void serverdamage(client *target, client *actor, int damage, int gun, bool gib, 
             {
                 actor->state.frags += gib && gun != GUN_GRENADE && gun != GUN_SHOTGUN ? 2 : 1;
                 actor->incrementvitacounter(VS_FRAGS, 1);
+                if(m_roundtdm)
+                {
+                    actor->state.buyaccount.credit(BUY_KILL_REWARD);
+                    sendbuypoints(actor);
+                }
             }
             else
             {
@@ -3407,6 +3498,13 @@ void welcomepacket(packetbuf &p, int n)
         putint(p, r.wins[1]);
         putint(p, r.remaining(sg->gamemillis));
         putint(p, r.winner);
+        if(n >= 0 && clients.inrange(n))
+        {
+            putint(p, SV_BUYPOINTS);
+            putint(p, clients[n]->state.buyaccount.points);
+            putint(p, BUY_SYNC);
+            putint(p, -1);
+        }
     }
     const char *motd = scl.motd[0] ? scl.motd : serverinfomotd.getmsg();
     if(*motd)
@@ -3447,7 +3545,7 @@ int checktype(int type, client *cl)
                         SV_CALLVOTESUC, SV_CALLVOTEERR, SV_VOTERESULT,
                         SV_SETTEAM, SV_TEAMDENY, SV_SERVERMODE, SV_IPLIST,
                         SV_SENDDEMOLIST, SV_SENDDEMO, SV_DEMOPLAYBACK,
-                        SV_CLIENT, SV_DEMOCHECKSUM, SV_PAUSEMODE, SV_SERIAL, SV_ROUNDSTATE };
+                        SV_CLIENT, SV_DEMOCHECKSUM, SV_PAUSEMODE, SV_SERIAL, SV_ROUNDSTATE, SV_BUYPOINTS, SV_BUYLOADOUT };
     // only allow edit messages in coop-edit mode
     static int edittypes[] = { SV_EDITENT, SV_EDITXY, SV_EDITARCH, SV_EDITBLOCK, SV_EDITD, SV_EDITE, SV_NEWMAP };
     if(cl)
@@ -4002,6 +4100,7 @@ void process(ENetPacket *packet, int sender, int chan)
             case SV_ITEMPICKUP:
             {
                 int n = getint(p);
+                if(m_roundtdm) break;
                 if(!sg->arenaround || sg->arenaround - sg->gamemillis > 2000)
                 {
                     gameevent &pickup = cl->addevent();
@@ -4011,10 +4110,19 @@ void process(ENetPacket *packet, int sender, int chan)
                 break;
             }
 
+            case SV_BUY:
+            {
+                int item = getint(p), life = getint(p);
+                if(!p.overread()) processbuy(cl, item, life);
+                break;
+            }
+
             case SV_WEAPCHANGE:
             {
                 int gunselect = getint(p);
                 if(!valid_weapon(gunselect)) break;
+                if(m_roundtdm && gunselect != GUN_KNIFE && gunselect != GUN_PISTOL &&
+                   gunselect != cl->state.primary && (gunselect != GUN_GRENADE || cl->state.mag[GUN_GRENADE] <= 0)) break;
                 cl->state.gunselect = gunselect;
                 QUEUE_MSG;
                 break;
@@ -4023,7 +4131,7 @@ void process(ENetPacket *packet, int sender, int chan)
             case SV_PRIMARYWEAP:
             {
                 int nextprimary = getint(p);
-                if(!valid_weapon(nextprimary)) break;
+                if(!valid_weapon(nextprimary) || m_roundtdm) break;
                 cl->state.nextprimary = nextprimary;
                 break;
             }
@@ -4119,7 +4227,7 @@ void process(ENetPacket *packet, int sender, int chan)
                 cl->state.spawn = sg->gamemillis;
                 cl->autospawn = false;
                 cl->state.state = CS_ALIVE;
-                cl->state.gunselect = gunselect;
+                if(!m_roundtdm) cl->state.gunselect = gunselect;
                 QUEUE_BUF(
                 {
                     putint(cl->messages, SV_SPAWN);
@@ -5533,4 +5641,5 @@ int main(int argc, char **argv)
     #endif
 }
 #endif
+
 

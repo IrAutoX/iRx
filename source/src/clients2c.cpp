@@ -624,18 +624,28 @@ void parsemessages(int cn, playerent *d, ucharbuf &p, bool demo = false)
 
             case SV_SPAWNSTATE:
             {
+                int life = getint(p), hp = getint(p), armour = getint(p);
+                int primary = getint(p), selected = getint(p), arenaspawn = getint(p);
+                int ammo[NUMGUNS], mag[NUMGUNS];
+                loopi(NUMGUNS) ammo[i] = getint(p);
+                loopi(NUMGUNS) mag[i] = getint(p);
+                if(p.overread() || !valid_weapon(primary) || !valid_weapon(selected)) break;
+                if(m_roundtdm && player1->state == CS_ALIVE && player1->lifesequence == life)
+                {
+                    addmsg(SV_SPAWN, "rii", life, player1->weaponsel->type);
+                    break;
+                }
                 if(editmode) toggleedit(true);
                 showscores(false);
                 setscope(false);
                 player1->respawn();
-                player1->lifesequence = getint(p);
-                player1->health = getint(p);
-                player1->armour = getint(p);
-                player1->setprimary(getint(p));
-                player1->selectweapon(getint(p));
-                int arenaspawn = getint(p);
-                loopi(NUMGUNS) player1->ammo[i] = getint(p);
-                loopi(NUMGUNS) player1->mag[i] = getint(p);
+                player1->lifesequence = life;
+                player1->health = hp;
+                player1->armour = armour;
+                player1->setprimary(primary);
+                player1->selectweapon(selected);
+                loopi(NUMGUNS) player1->ammo[i] = ammo[i];
+                loopi(NUMGUNS) player1->mag[i] = mag[i];
                 player1->state = CS_ALIVE;
                 lastspawn = lastmillis;
                 findplayerstart(player1, false, arenaspawn);
@@ -1005,6 +1015,34 @@ void parsemessages(int cn, playerent *d, ucharbuf &p, bool demo = false)
                 int flags = getint(p);
                 playerent *p = getclient(fcn);
                 if(p) p->flagscore = flags;
+                break;
+            }
+
+            case SV_BUYPOINTS:
+            {
+                int points = getint(p), result = getint(p), item = getint(p);
+                if(!p.overread()) updatebuypoints(points, result, item);
+                break;
+            }
+
+            case SV_BUYLOADOUT:
+            {
+                int cn = getint(p), life = getint(p), primary = getint(p), selected = getint(p), armour = getint(p);
+                int ammo[NUMGUNS], mag[NUMGUNS];
+                loopi(NUMGUNS) ammo[i] = getint(p);
+                loopi(NUMGUNS) mag[i] = getint(p);
+                if(p.overread() || !m_roundtdm || !valid_weapon(primary) || !valid_weapon(selected)) break;
+                playerent *s = getclient(cn);
+                if(!s || s->lifesequence != life) break;
+                s->armour = armour;
+                s->setprimary(primary);
+                loopi(NUMGUNS) { s->ammo[i] = max(0, ammo[i]); s->mag[i] = max(0, mag[i]); }
+                if(s->gunselect != selected)
+                {
+                    s->selectweapon(selected);
+                    s->weaponchanging = 0;
+                    s->nextweaponsel = s->weaponsel;
+                }
                 break;
             }
 
@@ -1506,3 +1544,4 @@ void localservertoclient(int chan, uchar *buf, int len, bool demo)   // processe
 //    pktlogger.queue(enet_packet_create (buf, len, 0));  // log local & demo packets
     servertoclient(chan, buf, len, demo);
 }
+
