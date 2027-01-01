@@ -38,6 +38,14 @@ struct TeamRound
     {
         return now >= limit && (phase == ROUND_WAIT || (phase == ROUND_BREAK && now >= deadline));
     }
+    bool finish(int now,int result)
+    {
+        if(phase!=ROUND_LIVE || result < -1 || result > 1) return false;
+        winner=result;
+        if(winner>=0) ++wins[winner];
+        phase=ROUND_BREAK; deadline=now+ROUND_DELAY;
+        return true;
+    }
     bool resolve(int now, int a, int b)
     {
         if(phase != ROUND_LIVE || (a > 0 && b > 0)) return false;

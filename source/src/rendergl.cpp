@@ -1207,7 +1207,7 @@ void drawhudgun()
     if(hudgun && (specthudgun || !player1->isspectating()) && camera1->type==ENT_PLAYER)
     {
         playerent *p = (playerent *)camera1;
-        if(p->state==CS_ALIVE) p->weaponsel->renderhudmodel();
+        if(p->state==CS_ALIVE && p->weaponsel && !deviceanim(p) && !(p==player1 && deviceheld)) p->weaponsel->renderhudmodel();
     }
     rendermenumdl();
 
@@ -1376,6 +1376,7 @@ void gl_drawframe(int w, int h, float changelod, float curfps, int elapsed)
     startmodelbatches();
     renderentities();
     renderbounceents();
+    renderdevice();
     endmodelbatches();
 
     WaypointClass.Think();// Rick: Need to do here because of drawing the waypoints

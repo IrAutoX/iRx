@@ -1048,6 +1048,14 @@ void parsemessages(int cn, playerent *d, ucharbuf &p, bool demo = false)
                 break;
             }
 
+            case SV_DEVICESTATE:
+            {
+                int enabled=getint(p), phase=getint(p), actor=getint(p), site=getint(p), progress=getint(p), timer=getint(p);
+                vec positions[2];
+                loopi(2) { positions[i].x=getint(p); positions[i].y=getint(p); positions[i].z=getint(p); }
+                if(!p.overread()) updatedevice(enabled,phase,actor,site,progress,timer,positions[0],positions[1]);
+                break;
+            }
             case SV_ROUNDSTATE:
             {
                 int phase = getint(p), a = getint(p), b = getint(p);
@@ -1075,6 +1083,7 @@ void parsemessages(int cn, playerent *d, ucharbuf &p, bool demo = false)
             {
                 extern int spawnpermission;
                 spawnpermission = getint(p);
+                if(m_networkround && team_isspect(player1->team) && spawnpermission != SP_WRONGMAP) queueteamselect();
                 if(spawnpermission == SP_REFILLMATCH) hudoutf("\f3you can spawn now to refill your team");
                 break;
             }
@@ -1179,7 +1188,7 @@ void parsemessages(int cn, playerent *d, ucharbuf &p, bool demo = false)
                     else if(d->team != fnt && ftr == FTR_PLAYERWISH && !team_isactive(d->team)) conoutf("%s changed to active play", you ? "you" : colorname(d));
                     if(m_botround && d == player1 && d->team != fnt && team_isactive(fnt)) d->state = CS_DEAD;
                     d->team = fnt;
-                    if(you) confirmteamselect(fnt);
+                    if(you) { confirmteamselect(fnt); if(m_networkround && team_isspect(fnt)) queueteamselect(); }
                     if(team_isspect(d->team)) d->state = CS_SPECTATE;
                 }
                 break;

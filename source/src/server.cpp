@@ -34,6 +34,9 @@ struct servergame
     int minremain, gamemillis, gamelimit, nextsendscore;
     int arenaround, arenaroundstartmillis;
     TeamRound round;
+    DeviceRound device;
+    bool devicesites;
+    vec devicesite[2];
     bool roundspawning;
     int roundnextsync;
     int lastfillup;
@@ -64,6 +67,7 @@ struct servergame
         arenaround = 0;
         arenaroundstartmillis = 0;
         round.reset();
+        device.reset(); devicesites=false; devicesite[0]=devicesite[1]=vec(0,0,0);
         roundspawning = false;
         roundnextsync = 0;
         lastfillup = 0;
@@ -1941,12 +1945,75 @@ void distributespawns()
 
 void checkitemspawns(int);
 
+static void putdevicestate(packetbuf &p)
+{
+    DeviceRound &d=sg->device;
+    putint(p, SV_DEVICESTATE); putint(p,sg->devicesites?1:0); putint(p,d.phase);
+    putint(p,d.actor); putint(p,d.site); putint(p,d.progress(sg->gamemillis)); putint(p,d.remaining(sg->gamemillis));
+    loopi(2) { putint(p,int(sg->devicesite[i].x)); putint(p,int(sg->devicesite[i].y)); putint(p,int(sg->devicesite[i].z)); }
+}
+static void senddevicestate(int cn=-1)
+{
+    if(!m_demolition) return;
+    packetbuf p(MAXTRANS,ENET_PACKET_FLAG_RELIABLE);
+    putdevicestate(p); sendpacket(cn,1,p.finalize());
+}
+static int devicezone(client *c)
+{
+    if(!sg->devicesites || !c || c->type==ST_EMPTY || !c->isauthed || !c->isonrightmap || c->state.state!=CS_ALIVE || !team_isactive(c->team)) return -1;
+    int zone=-1; float radius=c->team==TEAM_RVSF?DEVICE_NEAR:DEVICE_ZONE, best=radius+1;
+    loopi(2)
+    {
+        const vec &s=sg->devicesite[i], &o=c->state.o;
+        float dx=s.x-o.x,dy=s.y-o.y,dist=sqrtf(dx*dx+dy*dy);
+        if(dist<=radius && dist<best && fabsf(s.z-o.z)<3) { zone=i; best=dist; }
+    }
+    return zone;
+}
+static void processdevice(client *c,int use,int life)
+{
+    if(!m_demolition || !sg->devicesites || sg->round.phase!=ROUND_LIVE || life!=c->state.lifesequence) return;
+    DeviceRound &d=sg->device;
+    int old=d.phase;
+    if(!use) { if(d.actor==c->clientnum && d.life==life) d.cancel(); }
+    else if(use==1) d.use(sg->gamemillis,c->clientnum,life,c->team,devicezone(c));
+    if(old!=d.phase) senddevicestate();
+}
+static int tickdevice(int now,int red,int blue)
+{
+    DeviceRound &d=sg->device;
+    bool valid=false;
+    if(d.busy() && clients.inrange(d.actor))
+    {
+        client *c=clients[d.actor];
+        valid=c && c->state.lifesequence==d.life && devicezone(c)==d.site &&
+            c->team==(d.phase==DEVICE_PLANT?TEAM_CLA:TEAM_RVSF);
+    }
+    int old=d.phase;
+    d.tick(now,valid);
+    if(old!=d.phase)
+    {
+        senddevicestate();
+        if(d.phase==DEVICE_BURST && d.site>=0 && d.site<2)
+        {
+            // Game-only blast outcome: retire nearby lives before the round transition.
+            const vec &pos=sg->devicesite[d.site];
+            loopv(clients)
+            {
+                client *c=clients[i];
+                if(c && c->type!=ST_EMPTY && c->state.state==CS_ALIVE && c->state.o.dist(pos)<10) forcedeath(c);
+            }
+        }
+    }
+    return d.winner(sg->round.remaining(now),red,blue);
+}
 void sendroundstate()
 {
     const TeamRound &r = sg->round;
     sendf(-1, 1, "ri6", SV_ROUNDSTATE, r.phase, r.wins[0], r.wins[1],
         r.remaining(sg->gamemillis), r.winner);
     sg->roundnextsync = sg->gamemillis + 1000;
+    if(m_demolition) senddevicestate();
 }
 
 // Economy is authoritative: a client submits only item and life ID.
@@ -2027,7 +2094,10 @@ void roundtdmcheck()
     else if(r.phase == ROUND_LIVE)
     {
         // Reaching 00:00 is overtime, not a win. Only elimination resolves play.
-        if(r.resolve(now, alive[0], alive[1]))
+        bool ended=false;
+        if(m_demolition && sg->devicesites) { int result=tickdevice(now,alive[0],alive[1]); if(result!=-2) ended=r.finish(now,result); }
+        else ended=r.resolve(now,alive[0],alive[1]);
+        if(ended)
         {
             sg->arenaround = r.deadline;
             loopv(clients)
@@ -2058,6 +2128,7 @@ void roundtdmcheck()
         {
             bool completed = r.phase == ROUND_BREAK;
             r.begin(now);
+            sg->device.reset();
             sg->arenaround = 0;
             distributespawns();
             checkitemspawns(60*1000);
@@ -2587,7 +2658,14 @@ bool updateclientteam(int cln, int newteam, int ftr)
         else if(sg->mastermode != MM_MATCH || !m_teammode) newteam = TEAM_SPECT; // only match mode (team) has more than one spect team
     }
     if(cl.team == newteam && ftr != FTR_AUTOTEAM) return true; // no change
-    if(m_networkround && (sg->round.phase == ROUND_LIVE || sg->round.phase == ROUND_START) && team_isactive(cl.team) && team_isactive(newteam) && cl.team != newteam) return false;
+    if(m_networkround && sg->round.phase == ROUND_START && team_isactive(cl.team) && team_isactive(newteam) && cl.team != newteam) return false;
+    if(m_networkround && team_isactive(newteam) && cl.team != newteam)
+    {
+        cl.events.setsize(0); cl.timesync = false; cl.lastevent = 0;
+        cl.state.grenades.reset(); cl.position.setsize(0);
+        // Joining from spectator also waits until next synchronized round.
+        if(team_isspect(cl.team)) { cl.state.respawn(); cl.state.state = CS_DEAD; }
+    }
     if(cl.team != newteam) sdropflag(cl.clientnum);
     if(ftr != FTR_INFO && (team_isspect(newteam) || (team_isactive(newteam) && team_isactive(cl.team)))) forcedeath(&cl);
     sendf(-1, 1, "riii", SV_SETTEAM, cln, newteam | ((ftr == FTR_SILENTFORCE ? FTR_INFO : ftr) << 4));
@@ -2814,6 +2892,7 @@ void resetserver(const char *newname, int newmode, int newtime)
     sg->gamelimit = sg->minremain * 60000;
     sg->arenaround = sg->arenaroundstartmillis = 0;
     sg->round.reset();
+    sg->device.reset(); sg->devicesites=false; sg->devicesite[0]=sg->devicesite[1]=vec(0,0,0);
     sg->roundspawning = false;
     sg->roundnextsync = 0;
 
@@ -2900,6 +2979,15 @@ void startgame(const char *newname, int newmode, int newtime, bool notify)
                 }
                 else f.x = f.y = -1;
                 f.actor_cn = -1;
+            }
+            if(m_demolition && sg->curmap->entstats.hasflags)
+            {
+                loopi(2)
+                {
+                    int n=sg->curmap->entstats.flagents[i];
+                    sg->devicesite[i]=vec(sg->curmap->entpos_x[n],sg->curmap->entpos_y[n],sg->curmap->entpos_z[n]);
+                }
+                sg->devicesites = sg->devicesite[0].dist(sg->devicesite[1]) > DEVICE_ZONE*2;
             }
             entity e;
             loopi(sg->curmap->numents)
@@ -3481,6 +3569,7 @@ void welcomepacket(packetbuf &p, int n)
         putint(p, r.wins[1]);
         putint(p, r.remaining(sg->gamemillis));
         putint(p, r.winner);
+        if(m_demolition) putdevicestate(p);
         if(n >= 0 && clients.inrange(n))
         {
             putint(p, SV_BUYPOINTS);
@@ -3528,7 +3617,7 @@ int checktype(int type, client *cl)
                         SV_CALLVOTESUC, SV_CALLVOTEERR, SV_VOTERESULT,
                         SV_SETTEAM, SV_TEAMDENY, SV_SERVERMODE, SV_IPLIST,
                         SV_SENDDEMOLIST, SV_SENDDEMO, SV_DEMOPLAYBACK,
-                        SV_CLIENT, SV_DEMOCHECKSUM, SV_PAUSEMODE, SV_SERIAL, SV_ROUNDSTATE, SV_BUYPOINTS, SV_BUYLOADOUT };
+                        SV_CLIENT, SV_DEMOCHECKSUM, SV_PAUSEMODE, SV_SERIAL, SV_ROUNDSTATE, SV_BUYPOINTS, SV_BUYLOADOUT, SV_DEVICESTATE };
     // only allow edit messages in coop-edit mode
     static int edittypes[] = { SV_EDITENT, SV_EDITXY, SV_EDITARCH, SV_EDITBLOCK, SV_EDITD, SV_EDITE, SV_NEWMAP };
     if(cl)
@@ -4093,6 +4182,12 @@ void process(ENetPacket *packet, int sender, int chan)
                 break;
             }
 
+            case SV_DEVICEUSE:
+            {
+                int use=getint(p),life=getint(p);
+                if(!p.overread()) processdevice(cl,use,life);
+                break;
+            }
             case SV_BUY:
             {
                 int item = getint(p), life = getint(p);
@@ -4190,6 +4285,7 @@ void process(ENetPacket *packet, int sender, int chan)
 
             case SV_TRYSPAWN:
             {
+                if(m_networkround) break; // team choice is explicit, never auto-join by attack
                 int sp = canspawn(cl);
                 if(team_isspect(cl->team) && sp < SP_OK_NUM)
                 {

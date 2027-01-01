@@ -37,7 +37,7 @@ void processevent(client *c, shotevent &e)
 {
     clientstate &gs = c->state;
     int wait = e.millis - gs.lastshot;
-    if((m_networkround && sg->round.phase != ROUND_LIVE) || !gs.isalive(sg->gamemillis) ||
+    if((m_networkround && sg->round.phase != ROUND_LIVE) || (m_demolition && sg->device.busy() && sg->device.actor==c->clientnum) || !gs.isalive(sg->gamemillis) ||
        !valid_weapon(e.gun) ||
        wait<gs.gunwait[e.gun] ||
        gs.mag[e.gun]<=0)

@@ -929,7 +929,7 @@ void preload_entmodels()
         model *mdl = loadmodel(entmdlnames[i]);
         if(dynshadow && mdl) mdl->genshadows(8.0f, 2.0f);
     }
-    static const char *bouncemdlnames[] = { "misc/gib01", "misc/gib02", "misc/gib03", "weapons/grenade/static" };
+    static const char *bouncemdlnames[] = { "misc/gib01", "misc/gib02", "misc/gib03", "weapons/grenade/static", "objective/device", "objective/site_a", "objective/site_b" };
     loopi(sizeof(bouncemdlnames)/sizeof(bouncemdlnames[0]))
     {
         model *mdl = loadmodel(bouncemdlnames[i]);
@@ -976,6 +976,7 @@ void renderclient(playerent *d, const char *mdlname, const char *vwepname, int t
             o.z -= t*t/10000000000.0f*t;
         }
     }
+    else if(deviceanim(d)) { anim=ANIM_CROUCH_ATTACK|ANIM_LOOP; speed=150; vwepname=NULL; }
     else if(d->state==CS_EDITING)                   { anim = ANIM_JUMP|ANIM_END; }
     else if(d->state==CS_LAGGED)                    { anim = ANIM_SALUTE|ANIM_LOOP|ANIM_TRANSLUCENT; }
     else if(lastmillis-d->lastpain<300)             { anim = d->crouching ? ANIM_CROUCH_PAIN : ANIM_PAIN; speed = 300.0f/4; basetime = d->lastpain; }

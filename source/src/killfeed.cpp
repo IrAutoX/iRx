@@ -340,7 +340,7 @@ static bool uipreview(const char *name,int skin,float x,float y,float w,float h,
     glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL);
     glDisable(GL_BLEND); glDisable(GL_CULL_FACE); glEnable(GL_TEXTURE_2D);
     float aspect=float(vw)/vh;
-    float extent=max(0.5f,max(m->zradius,m->radius/max(aspect,.1f)))*1.25f;
+    float extent=max(0.5f,human ? max(m->zradius*.62f,m->radius/max(aspect,.1f)*.60f) : max(m->zradius,m->radius/max(aspect,.1f))*.98f);
     glMatrixMode(GL_PROJECTION); glPushMatrix(); glLoadIdentity();
     glOrtho(-extent*aspect,extent*aspect,-extent,extent,-extent*8,extent*8);
     glMatrixMode(GL_MODELVIEW); glPushMatrix(); glLoadIdentity();
@@ -348,7 +348,7 @@ static bool uipreview(const char *name,int skin,float x,float y,float w,float h,
     glColor4f(1,1,1,1);
     m->startrender();
     m->setskin(skin);
-    m->render((human?ANIM_IDLE:ANIM_MAPMODEL)|ANIM_START|ANIM_NOINTERP,0,100,0,vec(0,0,0),0,human?25:75,0,NULL);
+    m->render((human?ANIM_IDLE:ANIM_MAPMODEL)|ANIM_START|ANIM_NOINTERP,0,100,0,vec(0,0,human?-m->zradius*.48f:0),0,human?15:6,0,NULL);
     m->endrender();
     glPopMatrix(); glMatrixMode(GL_PROJECTION); glPopMatrix(); glMatrixMode(GL_MODELVIEW);
     glPopClientAttrib(); glPopAttrib();
@@ -365,7 +365,7 @@ int irxpanel_hover(bool team)
         float cw=(w-3*p)/2;
         loopi(2) { float cx=x+p+i*(cw+p); if(mx>=cx && mx<cx+cw && my>=y+86*u && my<y+614*u) return i; }
     }
-    else if(mx>=x+p && mx<x+p+394*u && my>=y+105*u && my<y+105*u+64*u*BUY_NUM)
+    else if(mx>=x+p && mx<x+p+320*u && my>=y+105*u && my<y+105*u+64*u*BUY_NUM)
         return int((my-y-105*u)/(64*u));
     return -1;
 }
@@ -391,23 +391,23 @@ void irxpanel_render(bool team,int selected)
         float u=min(VIRTH/900.0f,VIRTW/1080.0f);
         float w=920*u,h=710*u,x=(VIRTW-w)/2,y=(VIRTH-h)/2,p=24*u;
         uirect(0,0,VIRTW,VIRTH,0x070D13,.48f);
-        uirect(x,y,w,h,0x12212B,.98f);
-        uirect(x,y,w,5*u,0x6BB5C7);
-        uitext(team?"SELECT YOUR SQUAD":"EQUIPMENT TERMINAL",x+p,y+36*u,27*u);
-        uitext("iRx",x+w-78*u,y+36*u,21*u,0x6BB5C7);
+        uirect(x,y,w,h,0x171B1C,.98f);
+        uirect(x,y,w,5*u,0xB9AA87);
+        uitext(team?"CHOOSE TEAM":"BUY EQUIPMENT",x+p,y+36*u,27*u);
+        uitext("iRx",x+w-78*u,y+36*u,21*u,0xB9AA87);
         if(team)
         {
             loopi(2)
             {
                 float cw=(w-3*p)/2,cx=x+p+i*(cw+p),cy=y+86*u;
                 int accent=i==0?0xD97758:0x65C0D6;
-                uirect(cx,cy,cw,528*u,selected==i?0x263B45:0x1A2B35);
+                uirect(cx,cy,cw,528*u,selected==i?0x323838:0x222728);
                 uirect(cx,cy,cw,4*u,accent);
-                uitext(i==0?"01   CRIME":"02   COUNTER",cx+18*u,cy+35*u,23*u,accent);
+                uitext(i==0?"CRIME":"COUNTER",cx+18*u,cy+35*u,23*u,accent);
                 Texture *tex=textureload(i==0?"packages/models/playermodels/CLA/01.jpg":"packages/models/playermodels/RVSF/01.jpg");
                 bool shown=uipreview(i==0?"playermodels/crime":"playermodels",tex?-(int)tex->id:0,cx+14*u,cy+65*u,cw-28*u,380*u,true);
                 if(!shown) uitext("MODEL UNAVAILABLE",cx+cw/2,cy+245*u,15*u,0xA7BEC7,true);
-                uitext(selected==i?"ENTER / CLICK TO JOIN":"SELECT SQUAD",cx+cw/2,cy+487*u,19*u,accent,true);
+                uitext(selected==i?"ENTER / CLICK TO JOIN":"JOIN TEAM",cx+cw/2,cy+487*u,19*u,accent,true);
             }
             uitext("1 / 2   SELECT TEAM     |     ARROWS + ENTER",x+p,y+h-35*u,17*u,0xA7BEC7);
         }
@@ -415,13 +415,13 @@ void irxpanel_render(bool team,int selected)
         {
             defformatstring(balance)("%d POINTS     /     %ds LEFT",buypoints,buyseconds());
             uitext(balance,x+p,y+70*u,18*u,0xD5B480);
-            float row=64*u, listw=394*u, sy=y+105*u;
+            float row=64*u, listw=320*u, sy=y+105*u;
             loopi(BUY_NUM)
             {
                 float ry=sy+i*row;
                 bool active=i==selected;
-                uirect(x+p,ry,listw,row-5*u,active?0x34505C:0x1A2C37);
-                if(active) uirect(x+p,ry,4*u,row-5*u,0x78C4D5);
+                uirect(x+p,ry,listw,row-5*u,active?0x404039:0x242927);
+                if(active) uirect(x+p,ry,4*u,row-5*u,0xCDBA91);
                 defformatstring(label)("%d  %s",i+1,buyname(i));
                 uitext(label,x+p+13*u,ry+19*u,19*u);
                 defformatstring(price)("%d pts",buyprice(i));
@@ -431,7 +431,7 @@ void irxpanel_render(bool team,int selected)
             }
             selected=clamp(selected,0,BUY_NUM-1);
             float rx=x+listw+2*p,rw=w-listw-3*p,ry=sy;
-            uirect(rx,ry,rw,320*u,0x0C161E);
+            uirect(rx,ry,rw,320*u,0x111515);
             int gun=uigun(selected);
             if(gun>=0)
             {
@@ -455,16 +455,46 @@ void irxpanel_render(bool team,int selected)
         }
         float mx=pointerx*VIRTW,my=pointery*VIRTH;
         uirect(mx-5*u,my-5*u,10*u,10*u,0xD5B480);
-        uirect(mx-2*u,my-2*u,4*u,4*u,0x12212B);
+        uirect(mx-2*u,my-2*u,4*u,4*u,0x171B1C);
     }
     glMatrixMode(GL_MODELVIEW); glPopMatrix(); glMatrixMode(GL_PROJECTION); glPopMatrix(); glMatrixMode(previousmatrix);
     glPopClientAttrib(); glPopAttrib();
 }
 
+static void devicehud()
+{
+    if(!m_demolition || !loadatlas(3)) return;
+    float u=VIRTH/900.0f,x=VIRTW/2,y=VIRTH*.085f;
+    const char *line=!devicesites?"NO OBJECTIVE SITES ON THIS MAP":devicephase==DEVICE_DEFUSED?"DEVICE DISARMED":devicephase==DEVICE_BURST?"SITE DESTROYED":
+        devicephase==DEVICE_ARMED || devicephase==DEVICE_DISARM?"DEVICE ACTIVE":player1->team==TEAM_CLA?"REACH SITE A OR B  -  HOLD E":"DEFEND THE SITES  -  HOLD E TO DISARM";
+    uirect(x-260*u,y-18*u,520*u,60*u,0x151A1B,.9f);
+    uitext(line,x,y,18*u,0xE2E9ED,true);
+    if(devicephase==DEVICE_ARMED || devicephase==DEVICE_DISARM)
+    {
+        defformatstring(t)("SITE %c   %02ds",devicepoint==0?'A':'B',max(0,devicetime-(lastmillis-deviceupdated)+999)/1000);
+        uitext(t,x,y+25*u,22*u,0xDE9A65,true);
+    }
+    else if(devicesites && roundphase==ROUND_LIVE && devicezone()>=0 && player1->team==TEAM_CLA)
+        uitext("HOLD E TO PLANT",x,y+25*u,18*u,0xDE9A65,true);
+    if(devicephase==DEVICE_PLANT || devicephase==DEVICE_DISARM)
+    {
+        int duration=devicephase==DEVICE_PLANT?DEVICE_PLANT_MS:DEVICE_DISARM_MS;
+        int progress=clamp(deviceprogress+1000*max(0,lastmillis-deviceupdated)/duration,0,1000);
+        uirect(x-160*u,y+48*u,320*u,7*u,0x404547);
+        uirect(x-160*u,y+48*u,320*u*progress/1000,7*u,0xCDBA91);
+        uitext(devicephase==DEVICE_PLANT?"PLANTING":"DISARMING",x,y+70*u,16*u,0xE2E9ED,true);
+    }
+    if(devicesites && roundphase==ROUND_LIVE)
+    {
+        vec o=player1->o;
+        defformatstring(dist)("A %dm     B %dm",int(o.dist(devicepositions[0])),int(o.dist(devicepositions[1])));
+        uitext(dist,x,y+90*u,16*u,0xCDBA91,true);
+    }
+}
 void killfeed_render()
 {
     while(entries.length() && unsigned(totalmillis-entries[0].millis)>=6000u) entries.remove(0);
-    if(!entries.length() && !roundplatevisible()) return;
+    if(!entries.length() && !roundplatevisible() && !m_demolition) return;
     GLint previousmatrix;
     glGetIntegerv(GL_MATRIX_MODE,&previousmatrix);
     glPushAttrib(GL_ALL_ATTRIB_BITS);
@@ -543,6 +573,7 @@ void killfeed_render()
             ++shown;
         }
     }
+    devicehud();
     irxroundplate_render();
     glMatrixMode(GL_MODELVIEW);
     glPopMatrix();

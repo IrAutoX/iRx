@@ -47,6 +47,17 @@ void CBotManager::Think()
        Init();
        m_bInit = false;
     }
+    // Is it time to re-add bots?
+    if ((m_fReAddBotDelay < lastmillis) && (m_fReAddBotDelay != -1.0f))
+    {
+       while(m_StoredBots.Empty() == false)
+       {
+          CStoredBot *pStoredBot = m_StoredBots.Pop();
+          ReAddBot(pStoredBot);
+          delete pStoredBot;
+       }
+       m_fReAddBotDelay = -1.0f;
+    }
     // In elimination rounds bots are completely idle during preparation,
     // the result break and intermission. Return before pathfinding/debug work;
     // doing this after GetNodeIndexes still costs a full waypoint lookup each frame.
@@ -63,17 +74,6 @@ void CBotManager::Think()
     if (m_iFrameTime > 250) m_iFrameTime = 250;
     m_iPrevTime = lastmillis;
 
-    // Is it time to re-add bots?
-    if ((m_fReAddBotDelay < lastmillis) && (m_fReAddBotDelay != -1.0f))
-    {
-       while(m_StoredBots.Empty() == false)
-       {
-          CStoredBot *pStoredBot = m_StoredBots.Pop();
-          ReAddBot(pStoredBot);
-          delete pStoredBot;
-       }
-       m_fReAddBotDelay = -1.0f;
-    }
     loopv(bots)
     {
        if (!bots[i]) continue;
@@ -920,8 +920,8 @@ botent *CBotManager::CreateBot(const char *team, const char *skill, const char *
     m->pBot->m_pBotSkill = &BotManager.m_BotSkills[m->pBot->m_sSkillNr];
     // Sync waypoints
     m->pBot->SyncWaypoints();
-    m->pBot->Spawn();
-    if(m_botround) m->state = CS_DEAD; // join at the next synchronized spawn
+    if(m_botround) { m->state = CS_DEAD; m->nocorpse = true; }
+    else m->pBot->Spawn();
     bots.add(m);
     return m;
 }

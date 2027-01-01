@@ -312,9 +312,9 @@ static inline bool intersectcylinder(const vec &from, const vec &to, const vec &
 int intersect(playerent *d, const vec &from, const vec &to, vec *end)
 {
     float dist;
-    if(d->head.x >= 0)
     {
-        if(intersectsphere(from, to, d->head, HEADSIZE, dist))
+        vec head = d->head.x >= 0 ? d->head : vec(d->o.x, d->o.y, d->o.z + d->aboveeye * .20f);
+        if(intersectsphere(from, to, head, HEADSIZE, dist))
         {
             if(end) (*end = to).sub(from).mul(dist).add(from);
             return 2;
@@ -605,7 +605,12 @@ void hit(int damage, playerent *d, playerent *at, const vec &vel, int gun, bool 
         }
     }
 
-    if(!m_mp(gamemode)) dodamage(damage, d, at, gun, gib);
+    if(!m_mp(gamemode))
+    {
+        bool hs = gun == GUN_SHOTGUN ? (unsigned(info) & 0x80000000u) != 0 : (gun != GUN_GRENADE && gun != GUN_KNIFE && info == 1);
+        // Use the ordinary push/effects value above, only the health calculation is lethal.
+        dodamage(hs && m_roundtdm ? INT_MAX : damage, d, at, gun, gib || hs);
+    }
     else
     {
         hitmsg &h = hits.add();

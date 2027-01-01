@@ -1,4 +1,5 @@
 #include "../source/src/roundrules.h"
+#include "../source/src/devicerules.h"
 #include <cassert>
 #include <cstdio>
 
@@ -51,6 +52,28 @@ int main()
     assert(r.canStart(20000, 600000, 2, 2));
     r.reset();
     assert(r.phase == ROUND_WAIT && r.wins[0] == 0 && r.wins[1] == 0);
-    std::puts("Round rules: all assertions passed");
+    DeviceRound d;
+    assert(!d.use(0,3,7,1,0)); // blue cannot plant
+    assert(!d.use(0,3,7,0,-1));
+    assert(d.use(0,3,7,0,0)); assert(!d.use(200,4,7,0,0));
+    d.tick(100,false); assert(d.phase==DEVICE_IDLE);
+    assert(d.use(1000,3,8,0,1));
+    for(int t=1150;t<=3500;t+=150) { assert(d.use(t,3,8,0,1)); d.tick(t,true); }
+    // Complete from confirmed hold at 3500.
+    d.tick(3500,true); assert(d.phase==DEVICE_ARMED);
+    assert(d.winner(0,0,1)==-2); // post-plant survives attackers' elimination
+    assert(!d.use(3600,4,9,1,0));
+    assert(d.use(3600,4,9,1,1));
+    d.tick(4300,true); assert(d.phase==DEVICE_ARMED); // release/timeout
+    assert(d.use(4400,4,9,1,1));
+    for(int t=4550;t<=9400;t+=150) { d.use(t,4,9,1,1); d.tick(t,true); }
+    d.tick(9400,true); assert(d.phase==DEVICE_DEFUSED && d.winner(3000,1,1)==1);
+    d.reset(); assert(d.winner(0,2,2)==1);
+    assert(d.use(1000,3,7,0,0));
+    for(int t=1150;t<=3500;t+=150) { d.use(t,3,7,0,0); d.tick(t,true); }
+    d.tick(3500,true); assert(d.phase==DEVICE_ARMED);
+    d.tick(38500,true); assert(d.phase==DEVICE_BURST && d.winner(2000,1,1)==0);
+    r.reset(); r.begin(0); r.fight(3000); assert(r.finish(4000,0)); assert(!r.finish(4001,0));
+    std::puts("Round and demolition rules: all assertions passed");
 }
 

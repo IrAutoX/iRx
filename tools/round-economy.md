@@ -29,7 +29,7 @@ additional package search paths cannot shadow the official player asset prefix.
 This is a supported-mod restriction, not tamper-proof DRM: directly modifying
 the installation or executable is outside the guarantee.
 
-Protocol is now 1305; update client and server together to obtain identical
+Protocol is now 1306; update client and server together to obtain identical
 rules for the additional team modes.
 
 Offline checks (repository root):
@@ -45,3 +45,33 @@ points, new bots wait until next round, round plate shows result and both teams
 respawn together. Repeat on two network clients. Try binding B to a scripted
 menu and installing a ZIP that replaces faction textures; neither should replace
 the native functionality. Verify objective and free-for-all matches remain as before.
+
+
+## Demolition objective
+
+Mode 22 (Demolition, acronym DEMOOBJ) is a separate network mode. Use the
+existing mode command with value 22, then choose a suitable map; on a remote
+server use its map vote or rotation settings. The map must contain two
+authored CTF flag anchors, separate by more than twice the plant radius,
+and team spawn points. Those anchors become sites A and B without modifying
+the actual map. The game places marked original MD2 site models and the
+fictional sealed device when planted. The client HUD shows site distances.
+
+Any living Crime player can hold E within a site to initiate the team device.
+Counter players hold E near the armed device to disarm it. Release, leaving
+the site, changing life/team, death or lost hold packets interrupt progress.
+The server owns the timers, outcome, device position and objective action;
+clients only send held/released inputs plus the current life ID. Weapon
+fire from the active actor is rejected. The device burst ends the round
+and retires nearby lives; it is not credited as a weapon kill. The existing
+crouch-action character animation is reused for the interaction, with
+weapon hidden. Bot Team Deathmatch remains its own mode, not a bot objective AI.
+
+Join or use M to pick a team; a server-permitted mid-round switch retires
+the old life and waits for next round. No bots enter the map before the local
+player chooses a team and the synchronized initial spawn.
+
+Runtime acceptance: connect two clients to a map with valid A/B anchors,
+choose opposite teams, plant/release/replant, disarm/release, and let the
+device expire. Verify both score outcomes, interruption on death/team change,
+the device asset and visual explosion. Test an unqualified map separately.

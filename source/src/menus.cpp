@@ -158,6 +158,11 @@ bool irxmenu_motion(int dx,int dy)
     return true;
 }
 
+void toggleteamshop()
+{
+    if(curmenu && !strcmp(curmenu->name, "irx_team")) { if(!teamselectionrequired()) closemenu("irx_team"); }
+    else openteamshop();
+}
 void rendermenu()
 {
     if(curmenu != scoremenu) setscope(false);
@@ -1182,6 +1187,7 @@ int movemenuselection(int currentmenusel, int direction)
 bool menukey(int code, bool isdown, SDL_Keymod mod)
 {
     if(!curmenu) return false;
+    if(!strcmp(curmenu->name,"irx_team") && teamselectionrequired() && (code==SDLK_ESCAPE || code==SDL_AC_BUTTON_RIGHT)) return true;
     if(nativeequipment(curmenu->name) && !strcmp(curmenu->name,"irx_team") && isdown && (code==SDLK_LEFT || code==SDLK_RIGHT))
     { menuselect(curmenu, 1-curmenu->menusel); return true; }
     int n = curmenu->items.length(), menusel = curmenu->menusel;

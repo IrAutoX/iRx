@@ -29,14 +29,90 @@ int buypoints = BUY_START_POINTS;
 static int buyrevision = 0;
 static TeamRound offlineRound;
 static bool offlineMatchExpired = false;
-static bool jointeamqueued = false;
+static bool jointeamqueued = false, offlineTeamChosen = false;
 static int jointeamrequest = -1;
 int roundplatebegin = -1;
+int devicephase=DEVICE_IDLE, deviceactor=-1, devicepoint=-1, deviceprogress=0, devicetime=0, deviceupdated=0;
+bool devicesites=false, deviceheld=false;
+vec devicepositions[2];
+static int devicenextsend=0;
+void resetdevice()
+{
+    devicephase=DEVICE_IDLE; deviceactor=devicepoint=-1; deviceprogress=devicetime=0;
+    devicesites=deviceheld=false; devicenextsend=deviceupdated=0;
+}
+int devicezone()
+{
+    if(!m_demolition || !devicesites || !player1 || player1->state!=CS_ALIVE) return -1;
+    vec o=player1->o; o.z-=player1->eyeheight;
+    int zone=-1; float radius=player1->team==TEAM_RVSF?DEVICE_NEAR:DEVICE_ZONE, best=radius+1;
+    loopi(2)
+    {
+        vec s=devicepositions[i]; float dx=s.x-o.x,dy=s.y-o.y,dist=sqrtf(dx*dx+dy*dy);
+        if(dist<=radius && dist<best && fabsf(s.z-o.z)<3) { zone=i; best=dist; }
+    }
+    return zone;
+}
+void updatedevice(int enabled,int phase,int actor,int site,int progress,int timer,const vec &a,const vec &b)
+{
+    if(!m_demolition || enabled<0 || enabled>1 || phase<DEVICE_IDLE || phase>DEVICE_BURST || site<-1 || site>1 || progress<0 || progress>1000 || timer<0 || timer>DEVICE_TIMER_MS) return;
+    if(phase==DEVICE_BURST && devicephase!=DEVICE_BURST && site>=0 && enabled)
+    {
+        vec pos=site?b:a; pos.z+=.6f;
+        particle_fireball(PART_FIREBALL,pos); particle_splash(PART_SPARK,90,600,pos);
+        audiomgr.playsound(S_FEXPLODE,&pos);
+    }
+    devicephase=phase; deviceactor=actor; devicepoint=site; deviceprogress=progress;
+    devicesites=enabled!=0; devicepositions[0]=a; devicepositions[1]=b; devicetime=timer; deviceupdated=lastmillis;
+}
+bool devicekey(bool down)
+{
+    if(!m_demolition) return false;
+    if(!down)
+    {
+        if(deviceheld) addmsg(SV_DEVICEUSE,"rii",0,player1->lifesequence);
+        deviceheld=false; return true;
+    }
+    if(!deviceheld && !menuvisible() && roundphase==ROUND_LIVE && devicezone()>=0)
+    {
+        bool red=player1->team==TEAM_CLA;
+        if((red && devicephase==DEVICE_IDLE) || (!red && player1->team==TEAM_RVSF && devicephase==DEVICE_ARMED && devicezone()==devicepoint))
+        {
+            deviceheld=true; devicenextsend=0; player1->attacking=false;
+        }
+    }
+    return true;
+}
+static void updatedeviceinput()
+{
+    if(!deviceheld) return;
+    if(!m_demolition || roundphase!=ROUND_LIVE || player1->state!=CS_ALIVE || devicezone()<0 || menuvisible() ||
+       devicephase==DEVICE_DEFUSED || devicephase==DEVICE_BURST || (devicephase==DEVICE_ARMED && player1->team==TEAM_CLA))
+    { devicekey(false); return; }
+    player1->attacking=false;
+    if(lastmillis>=devicenextsend) { addmsg(SV_DEVICEUSE,"rii",1,player1->lifesequence); devicenextsend=lastmillis+150; }
+}
+bool deviceanim(playerent *d) { return m_demolition && roundphase==ROUND_LIVE && d && d->state==CS_ALIVE && (devicephase==DEVICE_PLANT || devicephase==DEVICE_DISARM) && d->clientnum==deviceactor; }
+void renderdevice()
+{
+    if(!m_demolition || !devicesites) return;
+    loopi(2)
+    {
+        vec pos=devicepositions[i]; pos.z+=.08f;
+        rendermodel(i==0?"objective/site_a":"objective/site_b",ANIM_MAPMODEL,0,9,pos,0,0,0,0,0,NULL);
+    }
+    if(devicepoint>=0 && (devicephase==DEVICE_ARMED || devicephase==DEVICE_DISARM))
+    {
+        vec pos=devicepositions[devicepoint]; pos.z+=.15f;
+        rendermodel("objective/device",ANIM_MAPMODEL,0,2,pos,0,0,0,0,0,NULL);
+    }
+}
 
 void resetroundstate()
 {
+    resetdevice();
     closemenu("irx_team");
-    jointeamqueued = false; jointeamrequest = -1;
+    jointeamqueued = false; offlineTeamChosen = false; jointeamrequest = -1;
     offlineRound.reset();
     offlineMatchExpired = false;
     roundplatebegin = -1;
@@ -152,33 +228,52 @@ void buyitem(int *item)
 }
 COMMAND(buyitem, "i");
 
-static bool __cdecl buyshopkey(void *, int code, bool down)
+static bool __cdecl buyshopkey(void *menu, int code, bool down)
 {
     if(!down) return false;
     if(code == SDLK_b) { closemenu("irx_buy"); return true; }
     if(code >= SDLK_1 && code <= SDLK_8)
     {
         int item = code - SDLK_1;
+        menuselect(menu,item);
         requestbuy(item);
         return true;
     }
     return false;
 }
 
-void queueteamselect() { if(m_networkround && multiplayer(NULL) && !watchingdemo) jointeamqueued = true; }
+void queueteamselect() { if(m_roundtdm && !watchingdemo) jointeamqueued = true; }
+bool teamselectionrequired() { return m_botround ? !offlineTeamChosen : m_networkround && team_isspect(player1->team); }
 void confirmteamselect(int team)
 {
     if(team_isactive(team) && team == jointeamrequest)
     {
         jointeamrequest = -1;
+        if(m_botround) offlineTeamChosen = true;
         closemenu("irx_team");
     }
 }
 void denyteamselect() { jointeamrequest = -1; }
 void requestteamselect(int team)
 {
-    if(!m_networkround || !multiplayer(NULL) || !team_isactive(team)) return;
-    if(team == player1->team) { closemenu("irx_team"); return; }
+    if(!m_roundtdm || !team_isactive(team)) return;
+    if(team == player1->team)
+    {
+        if(m_botround) offlineTeamChosen = true;
+        closemenu("irx_team"); return;
+    }
+    if(m_botround)
+    {
+        if(player1->state == CS_ALIVE) deathstate(player1);
+        player1->team = team;
+        player1->state = CS_DEAD;
+        player1->attacking = false;
+        player1->nocorpse = true;
+        offlineTeamChosen = true;
+        closemenu("irx_team");
+        addmsg(SV_SWITCHTEAM, "ri", team);
+        return;
+    }
     if(jointeamrequest >= 0) return;
     jointeamrequest = team;
     addmsg(SV_SWITCHTEAM, "ri", team);
@@ -186,6 +281,7 @@ void requestteamselect(int team)
 static bool __cdecl teamshopkey(void *, int code, bool down)
 {
     if(!down) return false;
+    if(code == SDLK_m) { if(!teamselectionrequired()) closemenu("irx_team"); return true; }
     if(code == SDLK_1 || code == SDLK_2) { requestteamselect(code == SDLK_1 ? TEAM_CLA : TEAM_RVSF); return true; }
     return false;
 }
@@ -196,12 +292,15 @@ static void __cdecl refreshteamshop(void *menu, bool init)
     menuitemteam(menu, "Crime", TEAM_CLA);
     menuitemteam(menu, "Counter", TEAM_RVSF);
 }
-static void openteamshop()
+bool openteamshop()
 {
+    if(!m_roundtdm || watchingdemo) return false;
+    closemenu("irx_buy");
     addmenu("irx_team", "iRx / SELECT SQUAD", true, refreshteamshop, teamshopkey);
-    showmenu("irx_team");
+    showmenu("irx_team", true);
+    return true;
 }
-COMMANDF(irxteam, "", () { if(m_networkround && multiplayer(NULL)) openteamshop(); });
+COMMANDF(irxteam, "", () { openteamshop(); });
 
 static void __cdecl refreshbuyshop(void *menu, bool init)
 {
@@ -726,7 +825,7 @@ void zapplayer(playerent *&d)
 
 void movelocalplayer()
 {
-    if((ispaused || (m_roundtdm && roundphase != ROUND_LIVE)) && player1->state == CS_ALIVE) return;
+    if((deviceheld || ispaused || (m_roundtdm && roundphase != ROUND_LIVE)) && player1->state == CS_ALIVE) return;
     if(!player1->allowmove())
     {
         if(lastmillis-player1->lastpain<2000)
@@ -895,14 +994,16 @@ void updateworld(int curtime, int lastmillis)        // main game update loop
     syncentchanges();
     physicsframe();
     if(!m_roundtdm || roundphase == ROUND_LIVE || roundphase == ROUND_START) checkweaponstate();
-    if(getclientnum()>=0 && (!m_roundtdm || roundphase == ROUND_LIVE)) shoot(player1, worldpos);     // only shoot when connected to server
+    updatedeviceinput();
+    if(!deviceheld && getclientnum()>=0 && (!m_roundtdm || roundphase == ROUND_LIVE)) shoot(player1, worldpos);     // only shoot when connected to server
     if(!m_roundtdm || roundphase == ROUND_LIVE) movebounceents();
     moveotherplayers();
     gets2c();
-    if(jointeamqueued)
+    extern bool localwrongmap;
+    if(jointeamqueued && m_roundtdm && !watchingdemo && (m_botround || (multiplayer(NULL) && !localwrongmap)))
     {
         jointeamqueued = false;
-        if(m_networkround && multiplayer(NULL) && !watchingdemo && team_isspect(player1->team)) openteamshop();
+        if(teamselectionrequired()) openteamshop();
     }
     if(m_roundtdm && !canbuy()) closemenu("irx_buy");
     showrespawntimer();
@@ -1013,7 +1114,7 @@ static void offlineparticipant(playerent *d, int *present, int *alive)
 }
 static void offlineroundcheck()
 {
-    if(!m_botround || intermission || editmode || ispaused) return;
+    if(!m_botround || !offlineTeamChosen || !team_isactive(player1->team) || intermission || editmode || ispaused) return;
     TeamRound &r = offlineRound;
     const int now = lastmillis;
     int present[2] = {0,0}, alive[2] = {0,0};
@@ -1114,7 +1215,7 @@ void respawnself()
 {
     if(m_botround)
     {
-        if(!team_isactive(player1->team)) addmsg(SV_SWITCHTEAM, "ri", teamatoi(BotManager.GetBotTeam()));
+        if(!offlineTeamChosen) queueteamselect();
         return;
     }
     // Round participants are spawned by the server, not by the attack key.
@@ -1242,6 +1343,8 @@ COMMANDF(burstshots, "si", (char *gun, int *shots)
 void dodamage(int damage, playerent *pl, playerent *actor, int gun, bool gib, bool local)
 {
     if(pl->state != CS_ALIVE || intermission || ispaused || (m_botround && roundphase != ROUND_LIVE)) return;
+    bool lethal = local && damage == INT_MAX;
+    if(lethal) damage = max(1,pl->health); // bound particles and HUD values before lethal health application
 
     pl->lastpain = lastmillis;
 
@@ -1281,7 +1384,7 @@ void dodamage(int damage, playerent *pl, playerent *actor, int gun, bool gib, bo
     }
 
     if(local)
-        damage = pl->dodamage(damage, gun);
+        damage = pl->dodamage(lethal ? INT_MAX : damage, gun);
     else if(actor == player1)
         return;
 
@@ -1651,7 +1754,13 @@ void startmap(const char *name, bool reset, bool norespawn)   // called just aft
     lastgametimeupdate = 0;
     arenaintermission = 0;
     resetroundstate();
-    if(m_botround) player1->state = team_isactive(player1->team) ? CS_DEAD : CS_SPECTATE;
+    if(m_botround)
+    {
+        player1->state = CS_SPECTATE;
+        player1->team = TEAM_SPECT;
+        player1->nocorpse = true;
+        queueteamselect();
+    }
     ispaused = 0;
     bool noflags = (m_ctf || m_ktf) && !clentstats.hasflags;
     if(*clientmap) conoutf("game mode is \"%s\"%s", modestr(gamemode, modeacronyms > 0), noflags ? " - \f2but there are no flag bases on this map" : "");
@@ -2027,7 +2136,7 @@ void clearvote() { DELETEP(curvote); DELETEP(calledvote); }
 const char *modestrings[] =
 {
     "tdm", "coop", "dm", "lms", "ts", "ctf", "pf", "btdm", "bdm", "lss",
-    "osok", "tosok", "bosok", "htf", "tktf", "ktf", "tpf", "tlss", "bpf", "blss", "btsurv", "btosok"
+    "osok", "tosok", "bosok", "htf", "tktf", "ktf", "tpf", "tlss", "bpf", "blss", "btsurv", "btosok", "demolition"
 };
 
 void setnext(char *mode, char *map)
