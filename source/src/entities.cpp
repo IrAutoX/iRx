@@ -337,6 +337,7 @@ void trypickup(int n, playerent *d)
     switch(e.type)
     {
         default:
+            if(m_roundtdm) break;
             if( d->canpickup(e.type) && lastmillis > e.lastmillis + 250 && lastmillis > lastspawn + 500 )
             {
                 if(d->type==ENT_PLAYER) addmsg(SV_ITEMPICKUP, "ri", n);
@@ -692,3 +693,4 @@ const char *formatentityattributes(const persistent_entity &e, bool withcomma)
     #undef AA
     return res;
 }
+

@@ -402,6 +402,37 @@ public:
     }
 };
 
+// Shared inventory mutation: callers own mode, phase and life validation.
+inline int purchaseequipment(playerstate &gs, BuyAccount &account, int item)
+{
+    int price = buyprice(item);
+    if(!price) return BUY_INVALID;
+    if(account.points < price) return BUY_FUNDS;
+    const int primaryguns[] = { GUN_CARBINE, GUN_SHOTGUN, GUN_SUBGUN, GUN_SNIPER, GUN_ASSAULT };
+    int gun = item >= BUY_CARBINE && item <= BUY_ASSAULT ? primaryguns[item] : -1;
+    if((gun >= 0 && gun == gs.primary) ||
+       (item == BUY_GRENADE && (account.grenades >= 2 || gs.mag[GUN_GRENADE] >= ammostats[GUN_GRENADE].max)) ||
+       (item == BUY_ARMOUR && gs.armour >= 100) ||
+       (item == BUY_AMMO && gs.ammo[gs.primary] >= ammostats[gs.primary].max &&
+        gs.ammo[GUN_PISTOL] >= ammostats[GUN_PISTOL].max)) return BUY_FULL;
+    if(!account.spend(item)) return BUY_FUNDS;
+    if(gun >= 0)
+    {
+        if(gs.primary != GUN_PISTOL) gs.mag[gs.primary] = gs.ammo[gs.primary] = 0;
+        gs.primary = gs.gunselect = gun;
+        gs.mag[gun] = magsize(gun);
+        gs.ammo[gun] = max(0, ammostats[gun].start - gs.mag[gun]);
+    }
+    else if(item == BUY_GRENADE) { ++gs.mag[GUN_GRENADE]; ++account.grenades; }
+    else if(item == BUY_ARMOUR) gs.armour = 100;
+    else if(item == BUY_AMMO)
+    {
+        gs.ammo[gs.primary] = ammostats[gs.primary].max;
+        gs.ammo[GUN_PISTOL] = ammostats[GUN_PISTOL].max;
+    }
+    return BUY_OK;
+}
+
 #ifndef STANDALONE
 #define HEADSIZE 0.4f
 
@@ -415,6 +446,7 @@ class playerent : public dynent, public playerstate
 private:
     int curskin, nextskin[2];
 public:
+    BuyAccount offlineaccount;
     int clientnum, lastupdate, plag, ping;
     enet_uint32 address;
     int lifesequence;                   // sequence id for each respawn, used in damage test
@@ -564,6 +596,7 @@ public:
     }
     void startmap()
     {
+        offlineaccount.reset();
         frags = flagscore = deaths = lifesequence = tks = 0;
     }
 };

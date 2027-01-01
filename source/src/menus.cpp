@@ -79,7 +79,7 @@ COMMAND(closemenu, "s");
 
 void showmenu_(const char *name)
 {
-    showmenu(name, true);
+    if(!name || strcasecmp(name, "irx_buy")) showmenu(name, true);
 }
 COMMANDN(showmenu, showmenu_, "s");
 
@@ -813,13 +813,14 @@ void *addmenu(const char *name, const char *title, bool allowinput, void (__cdec
     DELSTRING(m->usefont);
     m->allowblink = false;
     m->forwardkeys = forwardkeys;
-    lastmenu = m;
+    lastmenu = !strcmp(name, "irx_buy") ? NULL : m;
     mitem::menugreyedout = false;
     return m;
 }
 
 void newmenu(char *name, int *hotkeys, int *forwardkeys)
 {
+    if(!strcasecmp(name, "irx_buy")) { lastmenu = NULL; return; }
     addmenu(name, NULL, true, NULL, NULL, *hotkeys > 0, *forwardkeys > 0);
 }
 COMMAND(newmenu, "sii");
@@ -832,7 +833,7 @@ void menureset(void *menu)
 
 void delmenu(const char *name)
 {
-    if (!name) return;
+    if (!name || !strcasecmp(name, "irx_buy")) return;
     gmenu *m = menus.access(name);
     if (!m) return;
     else menureset(m);
@@ -843,6 +844,19 @@ void menuitemmanual(void *menu, char *text, char *action, color *bgcolor, const 
 {
     gmenu &m = *(gmenu *)menu;
     m.items.add(new mitemmanual(&m, text, action, NULL, bgcolor, desc));
+}
+
+struct mitembuy : mitemtext
+{
+    int item;
+    mitembuy(gmenu *m, const char *text, int id, const char *desc) :
+        mitemtext(m, newstring(text), NULL, NULL, NULL, newstring(desc)), item(id) {}
+    virtual int select() { requestbuy(item); return -1; }
+};
+void menuitembuy(void *menu, const char *text, int item, const char *desc)
+{
+    gmenu *m = (gmenu *)menu;
+    if(m) m->items.add(new mitembuy(m, text, item, desc));
 }
 
 void menuitemowned(void *menu, const char *text, const char *action, const char *desc)
@@ -877,6 +891,7 @@ COMMANDF(menuheader, "ss", (char *header, char *footer) { if(lastmenu) menuheade
 
 void menufont(char *menu, const char *usefont)
 {
+    if(!strcasecmp(menu, "irx_buy")) return;
     gmenu *m = *menu ? menus.access(menu) : lastmenu;
     if(m)
     {
@@ -1284,7 +1299,7 @@ void rendermenumdl()
     int tex = 0;
     if(isplayermodel)
     {
-        defformatstring(skin)("packages/models/%s.jpg", m.mdl);
+        defformatstring(skin)("packages/models/%s.jpg", !strncmp(m.mdl, "playermodels/custom", strlen("playermodels/custom")) ? "playermodels/RVSF/01" : m.mdl);
         tex = -(int)textureload(skin)->id;
     }
     modelattach a[2];
@@ -1298,7 +1313,6 @@ void rendermenumdl()
     if(isplayermodel)
     {
         if(!strncmp(m.mdl, "playermodels/CLA", strlen("playermodels/CLA"))) previewmdl = "playermodels/crime";
-        else if(!strncmp(m.mdl, "playermodels/custom", strlen("playermodels/custom"))) previewmdl = "playermodels/legacy";
         else previewmdl = "playermodels";
     }
     rendermodel(previewmdl, m.anim|ANIM_DYNALLOC, tex, -1, pos, 0, yaw, pitch, 0, 0, NULL, a, scale);

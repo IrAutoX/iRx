@@ -19,5 +19,28 @@ int main()
     assert(!buywindow(ROUND_LIVE, -1) && !buywindow(ROUND_LIVE, BUY_WINDOW));
     assert(!buywindow(ROUND_BREAK, 100) && !buywindow(ROUND_WAIT, 0));
     a.reset(); assert(a.points == BUY_START_POINTS && a.grenades == 0);
+    // Offline 2v2: a human death does not resolve a round while a friendly bot lives.
+    TeamRound local;
+    BuyAccount human, friendly, enemy1, enemy2;
+    local.begin(0);
+    assert(local.ready(ROUND_PREPARE, 0, 2, 2));
+    local.fight(ROUND_PREPARE);
+    assert(human.spend(BUY_SHOTGUN) && human.points == 100);
+    assert(friendly.spend(BUY_SUBGUN) && friendly.points == 0);
+    assert(!local.resolve(3100, 1, 2));
+    friendly.credit(BUY_KILL_REWARD);
+    assert(!local.resolve(3200, 1, 1));
+    friendly.credit(BUY_KILL_REWARD);
+    assert(local.resolve(3300, 1, 0));
+    human.credit(BUY_WIN_REWARD); friendly.credit(BUY_WIN_REWARD);
+    enemy1.credit(BUY_LOSS_REWARD); enemy2.credit(BUY_LOSS_REWARD);
+    assert(human.points == 1600 && friendly.points == 2100);
+    assert(enemy1.points == 1950 && enemy2.points == 1950);
+    assert(!local.resolve(3400, 1, 0));
+    assert(!local.canStart(8299, 600000, 2, 2));
+    assert(local.canStart(8300, 600000, 2, 2));
+    local.begin(8300);
+    human.round(); friendly.round();
+    assert(human.points == 1600 && friendly.points == 2100);
     std::puts("Buy rules: all assertions passed");
 }

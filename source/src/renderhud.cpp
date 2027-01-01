@@ -5,6 +5,70 @@
 #include "miniscoreboard.h"
 #include "damagenumbers.h"
 #include "voicechat.h"
+// Native round result plate. Authoritative round transition owns its lifetime.
+static void roundplate_render()
+{
+    if(!m_roundtdm || roundphase != ROUND_BREAK || roundplatebegin < 0 || intermission) return;
+    float age = max(0, lastmillis - roundplatebegin);
+    float enter = clamp(age / 300.0f, 0.0f, 1.0f);
+    float exit = clamp(roundremaining() / 300.0f, 0.0f, 1.0f);
+    float opacity = min(enter, exit);
+    if(opacity <= 0) return;
+    bool draw = roundwinner < 0, spectator = !team_isactive(player1->team);
+    bool won = !draw && roundwinner == player1->team;
+    const char *title = draw ? "ROUND DRAW" : spectator ? "ROUND COMPLETE" : won ? "ROUND WON" : "ROUND LOST";
+    const char *reason = draw ? "Both teams eliminated" : roundwinner == TEAM_CLA ? "CRIME  /  RED TEAM WINS" : "COUNTER  /  BLUE TEAM WINS";
+    int r = draw || spectator ? 194 : won ? 154 : 236;
+    int g = draw || spectator ? 196 : won ? 212 : 140;
+    int b = draw || spectator ? 200 : won ? 132 : 132;
+    float cx = VIRTW*0.5f, y = VIRTH*0.18f;
+    float full = min(VIRTW*0.66f, 24.0f*FONTH), half = full*0.5f*enter;
+    float h = FONTH*3.35f;
+    GLint matrixMode;
+    glGetIntegerv(GL_MATRIX_MODE, &matrixMode);
+    glPushAttrib(GL_ALL_ATTRIB_BITS);
+    glMatrixMode(GL_PROJECTION); glPushMatrix(); glLoadIdentity(); glOrtho(0, VIRTW, VIRTH, 0, -1, 1);
+    glMatrixMode(GL_MODELVIEW); glPushMatrix(); glLoadIdentity();
+    glDisable(GL_DEPTH_TEST); glDisable(GL_SCISSOR_TEST);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDisable(GL_TEXTURE_2D);
+    // Faded shoulders and solid central plate; team-color edge, result-color type.
+    const float stops[5] = {-1,-0.65f,0,0.65f,1};
+    const float alphas[5] = {0,0.89f,0.94f,0.89f,0};
+    glBegin(GL_QUAD_STRIP);
+    loopi(5)
+    {
+        glColor4f(0.055f,0.075f,0.095f,alphas[i]*opacity);
+        glVertex2f(cx+half*stops[i], y);
+        glVertex2f(cx+half*stops[i], y+h);
+    }
+    glEnd();
+    glBegin(GL_QUAD_STRIP);
+    loopi(5)
+    {
+        float tr = draw ? .63f : roundwinner == TEAM_CLA ? .88f : .22f;
+        float tg = draw ? .65f : roundwinner == TEAM_CLA ? .29f : .58f;
+        float tb = draw ? .68f : roundwinner == TEAM_CLA ? .25f : .93f;
+        glColor4f(tr,tg,tb,alphas[i]*opacity);
+        glVertex2f(cx+half*stops[i], y);
+        glVertex2f(cx+half*stops[i], y+max(2.0f,FONTH*0.09f));
+    }
+    glEnd();
+    glEnable(GL_TEXTURE_2D);
+    const int alpha = int(255*opacity);
+    glPushMatrix();
+    glTranslatef(cx, y+0.32f*FONTH, 0);
+    glScalef(1.42f,1.42f,1);
+    draw_text(title, -text_width(title)/2, 0, r,g,b,alpha);
+    glPopMatrix();
+    draw_text(reason, int(cx)-text_width(reason)/2, int(y+1.85f*FONTH), 232,234,236,alpha);
+    defformatstring(score)("BLUE %d   :   %d RED", roundwins[TEAM_RVSF], roundwins[TEAM_CLA]);
+    draw_text(score, int(cx)-text_width(score)/2, int(y+2.55f*FONTH), 179,188,198,alpha);
+    glPopMatrix(); glMatrixMode(GL_PROJECTION); glPopMatrix(); glMatrixMode(matrixMode);
+    glPopAttrib();
+}
+
 void drawicon(Texture *tex, float x, float y, float s, int col, int row, float ts)
 {
     if(tex && tex->xs == tex->ys) quad(tex->id, x, y, s, ts*col, ts*row, ts);
@@ -1301,6 +1365,7 @@ voicechat_render();
 damage_numbers_render();
 killfeed_render();
 miniscoreboard_render();
+roundplate_render();
 if(m_roundtdm && team_isactive(player1->team) && !intermission)
 {
     defformatstring(balance)("%d PTS", buypoints);

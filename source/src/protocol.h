@@ -10,7 +10,7 @@
 #define CUBE_SERVINFO_PORT(serverport) (serverport+1)
 #define CUBE_SERVINFO_TO_SERV_PORT(servinfoport) (servinfoport-1)
 #define CLIENTIPCENSOR 12               // blank out the last 12 bits of client's IPs before telling them to others (compromise between "16" from AC 0.9x and "8" from AC 1.1)
-#define PROTOCOL_VERSION 1303           // bump when protocol changes (use negative numbers for mods!)
+#define PROTOCOL_VERSION 1304           // bump when protocol changes (use negative numbers for mods!)
 #define DEMO_VERSION 2                  // bump when demo format changes
 #define DEMO_MAGIC "ASSAULTCUBE_DEMO"
 #define DEMO_MINTIME 10000              // don't keep demo recordings with less than 10 seconds
@@ -178,11 +178,11 @@ enum
                       | GMMASK_PISTOLFRENZY | GMMASK_LASTSWISSSTANDING | GMMASK_ONESHOTONEKILL | GMMASK_KEEPTHEFLAG | GMMASK_TEAMKEEPTHEFLAG
 };
 
-#define m_lms         (gamemode==3 || gamemode==4 || gamemode==20)
+#define m_lms         (gamemode==3)
 #define m_ctf         (gamemode==5)
-#define m_pistol      (gamemode==6 || gamemode==16 || gamemode==18)
-#define m_lss         (gamemode==9 || gamemode==17 || gamemode==19)
-#define m_osok        ((gamemode>=10 && gamemode<=12) || gamemode==21)
+#define m_pistol      (gamemode==6 || gamemode==18)
+#define m_lss         (gamemode==9 || gamemode==19)
+#define m_osok        (gamemode==10 || gamemode==12)
 #define m_htf         (gamemode==13)
 #define m_ktf         (gamemode==14 || gamemode==15)
 
@@ -191,9 +191,11 @@ enum
 #define m_nopistol    (m_osok || m_lss)
 #define m_noprimary   (m_pistol || m_lss)
 #define m_noguns      (m_nopistol && m_noprimary)
-#define m_roundtdm    (gamemode == GMODE_TEAMDEATHMATCH)
+#define m_networkround (gamemode==0 || gamemode==4 || gamemode==11 || gamemode==16 || gamemode==17)
+#define m_botround     (gamemode==7 || gamemode==20 || gamemode==21)
+#define m_roundtdm    (m_networkround || m_botround)
 #define m_arena       (m_roundtdm || m_lms || m_lss || m_osok)
-#define m_autospawn   (gamemode == 2 || gamemode == 6 || gamemode == 13 || gamemode == 16)
+#define m_autospawn   (gamemode == 2 || gamemode == 6 || gamemode == 13)
 #define m_teammode    (gamemode==0 || gamemode==4 || gamemode==5 || gamemode==7 || gamemode==11 || gamemode==13 || gamemode==14 || gamemode==16 || gamemode==17 || gamemode==20 || gamemode==21)
 #define m_tarena      (m_arena && m_teammode)
 #define m_botmode     (gamemode==7 || gamemode == 8 || gamemode==12 || (gamemode>=18 && gamemode<=21))

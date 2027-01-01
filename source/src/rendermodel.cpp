@@ -1050,43 +1050,22 @@ const char *getclientskin(const char *name, const char *suf)
 
 void updateclientname(playerent *d)
 {
-    static bool gotlist = false;
-    if(!gotlist) listfiles(SKINBASE "/custom", "jpg", playerskinlist);
-    gotlist = true;
-    if(!d || !playerskinlist.length()) return;
-    d->skin_noteam = getclientskin(d->name, "_ffa");
-    d->skin_cla = getclientskin(d->name, "_cla");
-    d->skin_rvsf = getclientskin(d->name, "_rvsf");
+    if(d) d->skin_noteam = d->skin_cla = d->skin_rvsf = NULL;
 }
 
 void renderclientp(playerent *d)
 {
     if(!d) return;
     int team = team_base(d->team);
-    const char *cs = NULL, *skinbase = SKINBASE, *teamname = team == TEAM_CLA ? "CLA" : "RVSF";
+    const char *skinbase = SKINBASE, *teamname = team == TEAM_CLA ? "CLA" : "RVSF";
     int skinid = 1 + d->skin();
     string skin;
-    if(!m_roundtdm && (hidecustomskins == 0 || (hidecustomskins == 1 && !m_teammode)))
-    {
-        cs = team ? d->skin_rvsf : d->skin_cla;
-        if(!m_teammode && d->skin_noteam) cs = d->skin_noteam;
-    }
-    if(cs)
-        formatstring(skin)("%s/custom/%s.jpg", skinbase, cs);
-    else
-    {
-        if(!m_teammode || !teamdisplaymode) formatstring(skin)("%s/%s/%02d.jpg", skinbase, teamname, skinid);
-        else switch(teamdisplaymode)
-        {
-            case 1: formatstring(skin)("%s/%s/%02d_%svest.jpg", skinbase, teamname, skinid, team ? "blue" : "red"); break;
-            case 2: default: formatstring(skin)("%s/%s/%s.jpg", skinbase, teamname, team ? "blue" : "red"); break;
-        }
-    }
+    formatstring(skin)("%s/%s/%02d.jpg", skinbase, teamname, skinid);
     string vwep;
     if(d->weaponsel && !(d->weaponsel->type == GUN_GRENADE && !d->mag[GUN_GRENADE])) formatstring(vwep)("weapons/%s/world", d->weaponsel->info.modelname);
     else vwep[0] = 0;
     // Crime is red (CLA); Counter is blue (RVSF). Round TDM uses faction skins only.
-    const char *mdlname = cs ? "playermodels/legacy" : (team == TEAM_CLA ? "playermodels/crime" : "playermodels");
+    const char *mdlname = team == TEAM_CLA ? "playermodels/crime" : "playermodels";
     Texture *tex = textureload(skin);
     if(tex == notexture)
     {

@@ -69,7 +69,8 @@ void CBotManager::Think()
        }
        m_fReAddBotDelay = -1.0f;
     }
-    // Let all bots 'think'
+    // Let all bots 'think' only during live combat in team round modes.
+    if(m_botround && roundphase != ROUND_LIVE) return;
     loopv(bots)
     {
        if (!bots[i]) continue;
@@ -917,6 +918,7 @@ botent *CBotManager::CreateBot(const char *team, const char *skill, const char *
     // Sync waypoints
     m->pBot->SyncWaypoints();
     m->pBot->Spawn();
+    if(m_botround) m->state = CS_DEAD; // join at the next synchronized spawn
     bots.add(m);
     return m;
 }
@@ -1217,3 +1219,4 @@ void testvisible(int iDir)
 COMMANDF(testvisible, "i", (int *dir) { testvisible(*dir); });
 
 #endif
+

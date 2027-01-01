@@ -600,7 +600,11 @@ void keypress(int keycode, int scancode, bool isdown, SDL_Keymod mod)
     if(!haskey && isdown) haskey = autokeymap(keycode, scancode);
     if(haskey && haskey->pressed) execbind(*haskey, isdown); // allow pressed keys to release
     else if(saycommandon) consolekey(keycode, isdown, mod); // keystrokes go to commandline
-    else if(isdown && keycode == SDLK_b && !menuvisible() && openbuyshop()) {}
+    else if(keycode == SDLK_b && m_roundtdm)
+    {
+        if(isdown) { if(!menuvisible()) openbuyshop(); else menukey(keycode, true); }
+        return; // reserve physical B; no script binding or key hook
+    }
     else if(!menukey(keycode, isdown)) // keystrokes go to menu
     {
         if(haskey) execbind(*haskey, isdown);
