@@ -712,6 +712,7 @@ void resetgl()
     c2skeepalive();
     drawscope(true);
     preload_playermodels();
+    irxui_preload();
     c2skeepalive();
     preload_hudguns();
     c2skeepalive();
@@ -1035,7 +1036,7 @@ void checkinput()
     if(tdx || tdy)
     {
         entropy_add_byte(tdy + 5 * tdx);
-        mousemove(tdx, tdy);
+        if(!irxmenu_motion(tdx,tdy)) mousemove(tdx, tdy);
     }
     if (focused) { if (grabinput != (focused > 0)) inputgrab(grabinput = focused > 0, shouldgrab); focused = 0; }
 }
@@ -1525,6 +1526,7 @@ initserver(dedicated);
 
     initlog("models");
     preload_playermodels();
+    irxui_preload();
     preload_hudguns();
     preload_entmodels();
 

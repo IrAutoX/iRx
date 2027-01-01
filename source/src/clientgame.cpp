@@ -23,10 +23,307 @@ COMMAND(mode, "i");
 
 bool intermission = false;
 int arenaintermission = 0;
+int roundphase = ROUND_WAIT, roundwins[2] = {0, 0}, roundwinner = -1;
+static int roundms = 0, roundupdated = 0;
+int buypoints = BUY_START_POINTS;
+static int buyrevision = 0;
+static TeamRound offlineRound;
+static bool offlineMatchExpired = false;
+static bool jointeamqueued = false, offlineTeamChosen = false;
+static int jointeamrequest = -1;
+int roundplatebegin = -1;
+int devicephase=DEVICE_IDLE, deviceactor=-1, devicepoint=-1, deviceprogress=0, devicetime=0, deviceupdated=0;
+bool devicesites=false, deviceheld=false;
+vec devicepositions[2];
+static int devicenextsend=0;
+void resetdevice()
+{
+    devicephase=DEVICE_IDLE; deviceactor=devicepoint=-1; deviceprogress=devicetime=0;
+    devicesites=deviceheld=false; devicenextsend=deviceupdated=0;
+}
+int devicezone()
+{
+    if(!m_demolition || !devicesites || !player1 || player1->state!=CS_ALIVE) return -1;
+    vec o=player1->o; o.z-=player1->eyeheight;
+    int zone=-1; float radius=player1->team==TEAM_RVSF?DEVICE_NEAR:DEVICE_ZONE, best=radius+1;
+    loopi(2)
+    {
+        vec s=devicepositions[i]; float dx=s.x-o.x,dy=s.y-o.y,dist=sqrtf(dx*dx+dy*dy);
+        if(dist<=radius && dist<best && fabsf(s.z-o.z)<3) { zone=i; best=dist; }
+    }
+    return zone;
+}
+void updatedevice(int enabled,int phase,int actor,int site,int progress,int timer,const vec &a,const vec &b)
+{
+    if(!m_demolition || enabled<0 || enabled>1 || phase<DEVICE_IDLE || phase>DEVICE_BURST || site<-1 || site>1 || progress<0 || progress>1000 || timer<0 || timer>DEVICE_TIMER_MS) return;
+    if(phase==DEVICE_BURST && devicephase!=DEVICE_BURST && site>=0 && enabled)
+    {
+        vec pos=site?b:a; pos.z+=.6f;
+        particle_fireball(PART_FIREBALL,pos); particle_splash(PART_SPARK,90,600,pos);
+        audiomgr.playsound(S_FEXPLODE,&pos);
+    }
+    devicephase=phase; deviceactor=actor; devicepoint=site; deviceprogress=progress;
+    devicesites=enabled!=0; devicepositions[0]=a; devicepositions[1]=b; devicetime=timer; deviceupdated=lastmillis;
+}
+bool devicekey(bool down)
+{
+    if(!m_demolition) return false;
+    if(!down)
+    {
+        if(deviceheld) addmsg(SV_DEVICEUSE,"rii",0,player1->lifesequence);
+        deviceheld=false; return true;
+    }
+    if(!deviceheld && !menuvisible() && roundphase==ROUND_LIVE && devicezone()>=0)
+    {
+        bool red=player1->team==TEAM_CLA;
+        if((red && devicephase==DEVICE_IDLE) || (!red && player1->team==TEAM_RVSF && devicephase==DEVICE_ARMED && devicezone()==devicepoint))
+        {
+            deviceheld=true; devicenextsend=0; player1->attacking=false;
+        }
+    }
+    return true;
+}
+static void updatedeviceinput()
+{
+    if(!deviceheld) return;
+    if(!m_demolition || roundphase!=ROUND_LIVE || player1->state!=CS_ALIVE || devicezone()<0 || menuvisible() ||
+       devicephase==DEVICE_DEFUSED || devicephase==DEVICE_BURST || (devicephase==DEVICE_ARMED && player1->team==TEAM_CLA))
+    { devicekey(false); return; }
+    player1->attacking=false;
+    if(lastmillis>=devicenextsend) { addmsg(SV_DEVICEUSE,"rii",1,player1->lifesequence); devicenextsend=lastmillis+150; }
+}
+bool deviceanim(playerent *d) { return m_demolition && roundphase==ROUND_LIVE && d && d->state==CS_ALIVE && (devicephase==DEVICE_PLANT || devicephase==DEVICE_DISARM) && d->clientnum==deviceactor; }
+void renderdevice()
+{
+    if(!m_demolition || !devicesites) return;
+    loopi(2)
+    {
+        vec pos=devicepositions[i]; pos.z+=.08f;
+        rendermodel(i==0?"objective/site_a":"objective/site_b",ANIM_MAPMODEL,0,9,pos,0,0,0,0,0,NULL);
+    }
+    if(devicepoint>=0 && (devicephase==DEVICE_ARMED || devicephase==DEVICE_DISARM))
+    {
+        vec pos=devicepositions[devicepoint]; pos.z+=.15f;
+        rendermodel("objective/device",ANIM_MAPMODEL,0,2,pos,0,0,0,0,0,NULL);
+    }
+}
+
+void resetroundstate()
+{
+    resetdevice();
+    closemenu("irx_team");
+    jointeamqueued = false; offlineTeamChosen = false; jointeamrequest = -1;
+    offlineRound.reset();
+    offlineMatchExpired = false;
+    roundplatebegin = -1;
+    buypoints = BUY_START_POINTS;
+    ++buyrevision;
+    closemenu("irx_buy");
+    roundphase = ROUND_WAIT;
+    roundwins[0] = roundwins[1] = roundms = 0;
+    roundwinner = -1;
+    roundupdated = lastmillis;
+}
+
+int roundremaining()
+{
+    return max(0, roundms - max(0, lastmillis - roundupdated));
+}
+
+void updateroundstate(int phase, int a, int b, int remaining, int winner)
+{
+    if(!m_roundtdm || phase < ROUND_WAIT || phase > ROUND_START ||
+        a < 0 || b < 0 || remaining < 0 || remaining > ROUND_DURATION ||
+        winner < -1 || winner > 1) return;
+    if(roundphase != phase || roundwins[0] != a || roundwins[1] != b) needscoresreorder = true;
+    if(phase == ROUND_BREAK && roundphase != ROUND_BREAK)
+    {
+        closemenu("irx_buy");
+        clearbounceents();
+        showscores(false);
+        if(player1) { player1->attacking = false; player1->weaponchanging = 0; }
+        roundplatebegin = lastmillis;
+        arenaintermission = lastmillis;
+    }
+    else if(phase != ROUND_BREAK)
+    {
+        arenaintermission = 0;
+        roundplatebegin = -1;
+        if(phase == ROUND_LIVE && roundphase == ROUND_START)
+            hudoutf("NEW ROUND - FIGHT!");
+    }
+    roundphase = phase;
+    roundwins[0] = a;
+    roundwins[1] = b;
+    roundms = remaining;
+    roundupdated = lastmillis;
+    roundwinner = winner;
+}
 struct serverstate servstate = { 0 };
 
 playerent *player1 = newplayerent();          // our client
 vector<playerent *> players;                  // other clients
+
+int buyseconds()
+{
+    if(roundphase == ROUND_START) return BUY_WINDOW/1000;
+    if(roundphase != ROUND_LIVE) return 0;
+    return max(0, BUY_WINDOW - (ROUND_DURATION - roundremaining()) + 999)/1000;
+}
+
+static bool canbuy()
+{
+    return m_roundtdm && !intermission && team_isactive(player1->team) &&
+        player1->state == CS_ALIVE && buywindow(roundphase, ROUND_DURATION - roundremaining());
+}
+
+void updatebuypoints(int points, int result, int item)
+{
+    if(!m_roundtdm || points < 0 || points > BUY_MAX_POINTS || result < BUY_SYNC || result > BUY_INVALID) return;
+    buypoints = points;
+    ++buyrevision;
+    if(result == BUY_OK) hudoutf("Purchased %s | %d pts left", buyname(item), points);
+    else if(result == BUY_FUNDS) hudoutf("Not enough points");
+    else if(result == BUY_CLOSED) { hudoutf("Buy window closed"); closemenu("irx_buy"); }
+    else if(result == BUY_FULL) hudoutf("Already equipped or full");
+    else if(result == BUY_INVALID) hudoutf("Invalid purchase");
+}
+
+void equipboughtweapon(playerent *d, int selected)
+{
+    if(!d || !valid_weapon(selected) || !d->weapons[selected]) return;
+    if(d->weaponsel && d->weaponsel->type == selected) return;
+    d->attacking = false;
+    d->weaponchanging = 0;
+    d->weaponswitch(d->weapons[selected], d == player1);
+    d->selectweapon(selected);
+    d->nextweaponsel = d->weaponsel;
+    // The acquired gun appears immediately and animates up into view.
+    d->weaponchanging = max(1, lastmillis - weapon::weaponchangetime/2);
+}
+static int localpurchase(playerent *d, int item)
+{
+    int result = purchaseequipment(*d, d->offlineaccount, item);
+    if(result == BUY_OK)
+    {
+        d->setprimary(d->primary);
+        if(d == player1) equipboughtweapon(d, d->gunselect);
+        else { d->selectweapon(d->gunselect); d->nextweaponsel = d->weaponsel; d->weaponchanging = 0; }
+    }
+    if(d == player1) updatebuypoints(d->offlineaccount.points, result, item);
+    return result;
+}
+
+void requestbuy(int item)
+{
+    if(!canbuy() || !buyprice(item)) { hudoutf("Buy window closed"); return; }
+    if(m_botround) localpurchase(player1, item);
+    else addmsg(SV_BUY, "rii", item, player1->lifesequence);
+}
+
+void buyitem(int *item)
+{
+    requestbuy(*item);
+    intret(-1); // keep panel open after an item is selected
+}
+COMMAND(buyitem, "i");
+
+static bool __cdecl buyshopkey(void *menu, int code, bool down)
+{
+    if(!down) return false;
+    if(code == SDLK_b) { closemenu("irx_buy"); return true; }
+    if(code >= SDLK_1 && code <= SDLK_8)
+    {
+        int item = code - SDLK_1;
+        menuselect(menu,item);
+        requestbuy(item);
+        return true;
+    }
+    return false;
+}
+
+void queueteamselect() { if(m_roundtdm && !watchingdemo) jointeamqueued = true; }
+bool teamselectionrequired() { return m_botround ? !offlineTeamChosen : m_networkround && team_isspect(player1->team); }
+void confirmteamselect(int team)
+{
+    if(team_isactive(team) && team == jointeamrequest)
+    {
+        jointeamrequest = -1;
+        if(m_botround) offlineTeamChosen = true;
+        closemenu("irx_team");
+    }
+}
+void denyteamselect() { jointeamrequest = -1; }
+void requestteamselect(int team)
+{
+    if(!m_roundtdm || !team_isactive(team)) return;
+    if(team == player1->team)
+    {
+        if(m_botround) offlineTeamChosen = true;
+        closemenu("irx_team"); return;
+    }
+    if(m_botround)
+    {
+        if(player1->state == CS_ALIVE) deathstate(player1);
+        player1->team = team;
+        player1->state = CS_DEAD;
+        player1->attacking = false;
+        player1->nocorpse = true;
+        offlineTeamChosen = true;
+        closemenu("irx_team");
+        addmsg(SV_SWITCHTEAM, "ri", team);
+        return;
+    }
+    if(jointeamrequest >= 0) return;
+    jointeamrequest = team;
+    addmsg(SV_SWITCHTEAM, "ri", team);
+}
+static bool __cdecl teamshopkey(void *, int code, bool down)
+{
+    if(!down) return false;
+    if(code == SDLK_m) { if(!teamselectionrequired()) closemenu("irx_team"); return true; }
+    if(code == SDLK_1 || code == SDLK_2) { requestteamselect(code == SDLK_1 ? TEAM_CLA : TEAM_RVSF); return true; }
+    return false;
+}
+static void __cdecl refreshteamshop(void *menu, bool init)
+{
+    if(!init) return;
+    menureset(menu);
+    menuitemteam(menu, "Crime", TEAM_CLA);
+    menuitemteam(menu, "Counter", TEAM_RVSF);
+}
+bool openteamshop()
+{
+    if(!m_roundtdm || watchingdemo) return false;
+    closemenu("irx_buy");
+    addmenu("irx_team", "iRx / SELECT SQUAD", true, refreshteamshop, teamshopkey);
+    showmenu("irx_team", true);
+    return true;
+}
+COMMANDF(irxteam, "", () { openteamshop(); });
+
+static void __cdecl refreshbuyshop(void *menu, bool init)
+{
+    if(!init) return;
+    menureset(menu);
+    loopi(BUY_NUM)
+    {
+        defformatstring(line)("%d. %s\n%d pts", i+1, buyname(i), buyprice(i));
+        const char *description = i <= BUY_ASSAULT ? "Equip primary weapon with ammunition" :
+            (i == BUY_GRENADE ? "Up to two purchases per round" : (i == BUY_ARMOUR ? "Restore body armour to 100" : "Fill primary and pistol reserves"));
+        menuitembuy(menu, line, i, description);
+    }
+}
+
+bool openbuyshop()
+{
+    if(!m_roundtdm) return false;
+    if(!canbuy()) { hudoutf("Buy only after spawn during the purchase window"); return true; }
+    addmenu("irx_buy", "iRx / EQUIPMENT TERMINAL", true, refreshbuyshop, buyshopkey);
+    showmenu("irx_buy");
+    return true;
+}
+COMMANDF(buymenu, "", (void) { openbuyshop(); });
 
 int lastmillis = 0, totalmillis = 0, skipmillis = 0;
 int lasthit = 0;
@@ -445,7 +742,9 @@ void deathstate(playerent *pl)
     pl->move = pl->strafe = 0;
     pl->pitch = pl->roll = pl->movroll = pl->effroll = 0;
     pl->attacking = false;
-    pl->weaponsel->onownerdies();
+    if(pl->weaponsel) pl->weaponsel->onownerdies();
+    pl->weaponchanging = 0;
+    pl->nextweaponsel = pl->weaponsel;
 
     if(pl==player1)
     {
@@ -526,7 +825,7 @@ void zapplayer(playerent *&d)
 
 void movelocalplayer()
 {
-    if(ispaused && player1->state == CS_ALIVE) return;
+    if((deviceheld || ispaused || (m_roundtdm && roundphase != ROUND_LIVE)) && player1->state == CS_ALIVE) return;
     if(!player1->allowmove())
     {
         if(lastmillis-player1->lastpain<2000)
@@ -624,6 +923,7 @@ int lastspawnattempt = 0;
 void showrespawntimer()
 {
     if(intermission || ispaused || spawnpermission > SP_OK_NUM) return;
+    if(m_roundtdm) return; // the authoritative countdown and result are in the round HUD
     if(m_arena)
     {
         if(!arenaintermission) return;
@@ -670,6 +970,8 @@ void resetsleep(bool force)
 
 COMMANDF(resetsleeps, "", (void) { resetsleep(true); });
 
+static void offlineroundcheck();
+
 void updateworld(int curtime, int lastmillis)        // main game update loop
 {
     // process command sleeps
@@ -691,15 +993,24 @@ void updateworld(int curtime, int lastmillis)        // main game update loop
 
     syncentchanges();
     physicsframe();
-    checkweaponstate();
-    if(getclientnum()>=0) shoot(player1, worldpos);     // only shoot when connected to server
-    movebounceents();
+    if(!m_roundtdm || roundphase == ROUND_LIVE || roundphase == ROUND_START) checkweaponstate();
+    updatedeviceinput();
+    if(!deviceheld && getclientnum()>=0 && (!m_roundtdm || roundphase == ROUND_LIVE)) shoot(player1, worldpos);     // only shoot when connected to server
+    if(!m_roundtdm || roundphase == ROUND_LIVE) movebounceents();
     moveotherplayers();
     gets2c();
+    extern bool localwrongmap;
+    if(jointeamqueued && m_roundtdm && !watchingdemo && (m_botround || (multiplayer(NULL) && !localwrongmap)))
+    {
+        jointeamqueued = false;
+        if(teamselectionrequired()) openteamshop();
+    }
+    if(m_roundtdm && !canbuy()) closemenu("irx_buy");
     showrespawntimer();
 
     // Added by Rick: let bots think
     if(m_botmode) BotManager.Think();
+    if(m_botround) offlineroundcheck();
 
     movelocalplayer();
     voicechat_update();
@@ -788,8 +1099,127 @@ void spawnplayer(playerent *d)
     findplayerstart(d);
 }
 
+// Bot matches use the same elimination timing and buy account rules, but all
+// participants live in this process, so no network spawn acknowledgement is needed.
+static void publishoffline()
+{
+    updateroundstate(offlineRound.phase, offlineRound.wins[0], offlineRound.wins[1],
+        offlineRound.remaining(lastmillis), offlineRound.winner);
+}
+static void offlineparticipant(playerent *d, int *present, int *alive)
+{
+    if(!d || !team_isactive(d->team)) return;
+    ++present[d->team];
+    if(d->state == CS_ALIVE) ++alive[d->team];
+}
+static void offlineroundcheck()
+{
+    if(!m_botround || !offlineTeamChosen || !team_isactive(player1->team) || intermission || editmode || ispaused) return;
+    TeamRound &r = offlineRound;
+    const int now = lastmillis;
+    int present[2] = {0,0}, alive[2] = {0,0};
+    offlineparticipant(player1, present, alive);
+    loopv(bots) offlineparticipant(bots[i], present, alive);
+    if(r.phase == ROUND_LIVE)
+    {
+        if(r.resolve(now, alive[0], alive[1]))
+        {
+            loopi(bots.length()+1)
+            {
+                playerent *d = i ? static_cast<playerent *>(bots[i-1]) : player1;
+                if(d && team_isactive(d->team))
+                    d->offlineaccount.credit(r.winner < 0 ? BUY_DRAW_REWARD : (d->team == r.winner ? BUY_WIN_REWARD : BUY_LOSS_REWARD));
+            }
+            updatebuypoints(player1->offlineaccount.points, BUY_SYNC, -1);
+            player1->attacking = false;
+            publishoffline();
+        }
+    }
+    else if(r.phase == ROUND_START)
+    {
+        if(r.ready(now, 0, alive[0], alive[1])) { r.fight(now); publishoffline(); }
+        else if(now >= r.deadline) { r.wait(now + ROUND_DELAY); publishoffline(); }
+    }
+    else if(now >= r.deadline)
+    {
+        if(offlineMatchExpired)
+        {
+            intermission = true;
+            showscores(true);
+            player1->attacking = false;
+            return;
+        }
+        // If a solo player added only friendly bots, provide one opponent.
+        if((!present[0] || !present[1]) && present[0]+present[1] >= 2)
+        {
+            int from = present[0] ? 0 : 1;
+            loopv(bots) if(bots[i] && bots[i]->team == from)
+            {
+                bots[i]->team = from ^ 1;
+                --present[from]; ++present[from ^ 1]; break;
+            }
+        }
+        if(r.canStart(now, now+1, present[0], present[1]))
+        {
+            bool completed = r.phase == ROUND_BREAK;
+            r.begin(now);
+            clearbounceents();
+            closemenu("irx_buy");
+            RoundCarry owncarry;
+            owncarry.capture(*player1, player1->state == CS_ALIVE && completed);
+            vector<RoundCarry> carry;
+            loopv(bots)
+            {
+                RoundCarry &c = carry.add();
+                if(bots[i]) c.capture(*bots[i], bots[i]->state == CS_ALIVE && completed);
+            }
+            // Retire the entire old roster before selecting any new spawn.
+            if(team_isactive(player1->team)) player1->state = CS_DEAD;
+            loopv(bots) if(bots[i]) bots[i]->state = CS_DEAD;
+            spawncycle = -1;
+            if(team_isactive(player1->team))
+            {
+                showscores(false); setscope(false); lasthit = 0;
+                spawnplayer(player1); ++player1->lifesequence;
+                owncarry.restore(*player1);
+                player1->setprimary(player1->primary); player1->selectweapon(player1->gunselect);
+                player1->nextweaponsel = player1->weaponsel;
+                player1->offlineaccount.round();
+            }
+            loopv(bots) if(bots[i] && bots[i]->pBot && team_isactive(bots[i]->team))
+            {
+                botent *d = bots[i];
+                d->pBot->Spawn(); ++d->lifesequence; d->offlineaccount.round();
+                carry[i].restore(*d); d->setprimary(d->primary); d->selectweapon(d->gunselect);
+                d->nextweaponsel = d->weaponsel;
+                // Bots purchase only when they did not retain a usable primary.
+                if(d->primary == GUN_PISTOL)
+                {
+                    int preferred = rnd(5);
+                    if(localpurchase(d, preferred) != BUY_OK) localpurchase(d, BUY_SHOTGUN);
+                }
+                if(d->offlineaccount.points >= buyprice(BUY_ARMOUR)) localpurchase(d, BUY_ARMOUR);
+                if(d->offlineaccount.points >= 500) localpurchase(d, BUY_GRENADE);
+                d->selectweapon(d->primary); d->nextweaponsel = d->weaponsel;
+            }
+            updatebuypoints(player1->offlineaccount.points, BUY_SYNC, -1);
+            publishoffline();
+        }
+        else if(r.phase == ROUND_BREAK) { r.wait(); publishoffline(); }
+    }
+    // Round state is published at each transition above. Re-publishing it every
+    // frame needlessly refreshes HUD state and adds work during round changes.
+}
+
 void respawnself()
 {
+    if(m_botround)
+    {
+        if(!offlineTeamChosen) queueteamselect();
+        return;
+    }
+    // Round participants are spawned by the server, not by the attack key.
+    if(m_roundtdm && team_isactive(player1->team)) return;
     if( m_mp(gamemode) ) addmsg(SV_TRYSPAWN, "r");
     else
     {
@@ -912,7 +1342,9 @@ COMMANDF(burstshots, "si", (char *gun, int *shots)
 // damage arriving from the network, monsters, yourself, all ends up here.
 void dodamage(int damage, playerent *pl, playerent *actor, int gun, bool gib, bool local)
 {
-    if(pl->state != CS_ALIVE || intermission || ispaused) return;
+    if(pl->state != CS_ALIVE || intermission || ispaused || (m_botround && roundphase != ROUND_LIVE)) return;
+    bool lethal = local && damage == INT_MAX;
+    if(lethal) damage = max(1,pl->health); // bound particles and HUD values before lethal health application
 
     pl->lastpain = lastmillis;
 
@@ -952,7 +1384,7 @@ void dodamage(int damage, playerent *pl, playerent *actor, int gun, bool gib, bo
     }
 
     if(local)
-        damage = pl->dodamage(damage, gun);
+        damage = pl->dodamage(lethal ? INT_MAX : damage, gun);
     else if(actor == player1)
         return;
 
@@ -1073,10 +1505,14 @@ void dokill(playerent *pl, playerent *act, bool gib, int gun)
     }
 
     killfeed_add(
-        aname,
-        pname,
+        act->name,
+        pl->name,
         gun,
-        gib && pl != act
+        headshot && gun != GUN_GRENADE && pl != act,
+        m_teammode ? act->team : TEAM_SPECT,
+        m_teammode ? pl->team : TEAM_SPECT,
+        pl == act,
+        act == player1
     );
 
     if(pl == act || isteam(pl->team, act->team))
@@ -1086,6 +1522,11 @@ void dokill(playerent *pl, playerent *act, bool gib, int gun)
     }
     else if(!m_mp(gamemode))
     {
+        if(m_botround)
+        {
+            act->offlineaccount.credit(BUY_KILL_REWARD);
+            if(act == player1) updatebuypoints(act->offlineaccount.points, BUY_SYNC, -1);
+        }
         act->frags += (gib && gun != GUN_GRENADE && gun != GUN_SHOTGUN) ? 2 : 1;
     }
 
@@ -1138,6 +1579,7 @@ void timeupdate(int milliscur, int millismax)
 
     if(!minutesremaining)
     {
+        if(m_botround) { offlineMatchExpired = true; return; }
         intermission = true;
         extern bool needsautoscreenshot;
         if(autoscreenshot) needsautoscreenshot = true;
@@ -1283,6 +1725,7 @@ void startmap(const char *name, bool reset, bool norespawn)   // called just aft
 
     if(norespawn) return;
 
+    killfeed_clear();
     sendmapidenttoserver = true;
     if(m_botmode) BotManager.BeginMap(name);
     else kickallbots();
@@ -1310,6 +1753,14 @@ void startmap(const char *name, bool reset, bool norespawn)   // called just aft
     minutesremaining = -1;
     lastgametimeupdate = 0;
     arenaintermission = 0;
+    resetroundstate();
+    if(m_botround)
+    {
+        player1->state = CS_SPECTATE;
+        player1->team = TEAM_SPECT;
+        player1->nocorpse = true;
+        queueteamselect();
+    }
     ispaused = 0;
     bool noflags = (m_ctf || m_ktf) && !clentstats.hasflags;
     if(*clientmap) conoutf("game mode is \"%s\"%s", modestr(gamemode, modeacronyms > 0), noflags ? " - \f2but there are no flag bases on this map" : "");
@@ -1685,7 +2136,7 @@ void clearvote() { DELETEP(curvote); DELETEP(calledvote); }
 const char *modestrings[] =
 {
     "tdm", "coop", "dm", "lms", "ts", "ctf", "pf", "btdm", "bdm", "lss",
-    "osok", "tosok", "bosok", "htf", "tktf", "ktf", "tpf", "tlss", "bpf", "blss", "btsurv", "btosok"
+    "osok", "tosok", "bosok", "htf", "tktf", "ktf", "tpf", "tlss", "bpf", "blss", "btsurv", "btosok", "demolition"
 };
 
 void setnext(char *mode, char *map)
@@ -1970,3 +2421,4 @@ void serverextension(char *ext, char *args)
     else addmsg(SV_EXTENSION, "rsi", ext, n);
 }
 COMMAND(serverextension, "ss");
+

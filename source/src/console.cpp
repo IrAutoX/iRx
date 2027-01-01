@@ -600,6 +600,17 @@ void keypress(int keycode, int scancode, bool isdown, SDL_Keymod mod)
     if(!haskey && isdown) haskey = autokeymap(keycode, scancode);
     if(haskey && haskey->pressed) execbind(*haskey, isdown); // allow pressed keys to release
     else if(saycommandon) consolekey(keycode, isdown, mod); // keystrokes go to commandline
+    else if(keycode == SDLK_e && m_demolition) { devicekey(isdown); return; }
+    else if(keycode == SDLK_m && m_roundtdm)
+    {
+        if(isdown) toggleteamshop();
+        return;
+    }
+    else if(keycode == SDLK_b && m_roundtdm)
+    {
+        if(isdown) { if(!menuvisible()) openbuyshop(); else menukey(keycode, true); }
+        return; // reserve physical B; no script binding or key hook
+    }
     else if(!menukey(keycode, isdown)) // keystrokes go to menu
     {
         if(haskey) execbind(*haskey, isdown);
@@ -939,3 +950,4 @@ void writekeymap() // create keymap.cfg with proper constants from SDL2 header f
 }
 COMMAND(writekeymap, "");
 #endif
+

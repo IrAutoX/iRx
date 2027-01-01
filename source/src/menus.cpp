@@ -2,6 +2,7 @@
 
 #include "cube.h"
 
+static bool nativeequipment(const char *name) { return name && (!strcasecmp(name, "irx_buy") || !strcasecmp(name, "irx_team")); }
 hashtable<const char *, gmenu> menus;
 gmenu *curmenu = NULL, *lastmenu = NULL;
 color *menuselbgcolor, *menuseldescbgcolor = NULL;
@@ -79,7 +80,7 @@ COMMAND(closemenu, "s");
 
 void showmenu_(const char *name)
 {
-    showmenu(name, true);
+    if(!nativeequipment(name)) showmenu(name, true);
 }
 COMMANDN(showmenu, showmenu_, "s");
 
@@ -149,11 +150,25 @@ bool menuvisible()
 
 extern void *scoremenu;
 
+bool irxmenu_motion(int dx,int dy)
+{
+    if(!curmenu || !nativeequipment(curmenu->name)) return false;
+    int selection=irxpanel_motion(!strcmp(curmenu->name,"irx_team"),dx,dy);
+    if(selection>=0) menuselect(curmenu,selection);
+    return true;
+}
+
+void toggleteamshop()
+{
+    if(curmenu && !strcmp(curmenu->name, "irx_team")) { if(!teamselectionrequired()) closemenu("irx_team"); }
+    else openteamshop();
+}
 void rendermenu()
 {
     if(curmenu != scoremenu) setscope(false);
     gmenu &m = *curmenu;
     m.refresh();
+    if(nativeequipment(m.name)) { irxpanel_render(!strcmp(m.name,"irx_team"), m.menusel); return; }
     m.render();
 }
 
@@ -813,13 +828,14 @@ void *addmenu(const char *name, const char *title, bool allowinput, void (__cdec
     DELSTRING(m->usefont);
     m->allowblink = false;
     m->forwardkeys = forwardkeys;
-    lastmenu = m;
+    lastmenu = nativeequipment(name) ? NULL : m;
     mitem::menugreyedout = false;
     return m;
 }
 
 void newmenu(char *name, int *hotkeys, int *forwardkeys)
 {
+    if(nativeequipment(name)) { lastmenu = NULL; return; }
     addmenu(name, NULL, true, NULL, NULL, *hotkeys > 0, *forwardkeys > 0);
 }
 COMMAND(newmenu, "sii");
@@ -832,7 +848,7 @@ void menureset(void *menu)
 
 void delmenu(const char *name)
 {
-    if (!name) return;
+    if (!name || nativeequipment(name)) return;
     gmenu *m = menus.access(name);
     if (!m) return;
     else menureset(m);
@@ -845,6 +861,30 @@ void menuitemmanual(void *menu, char *text, char *action, color *bgcolor, const 
     m.items.add(new mitemmanual(&m, text, action, NULL, bgcolor, desc));
 }
 
+struct mitembuy : mitemtext
+{
+    int item;
+    mitembuy(gmenu *m, const char *text, int id, const char *desc) :
+        mitemtext(m, newstring(text), NULL, NULL, NULL, newstring(desc)), item(id) {}
+    virtual int select() { requestbuy(item); return -1; }
+};
+void menuitembuy(void *menu, const char *text, int item, const char *desc)
+{
+    gmenu *m = (gmenu *)menu;
+    if(m) m->items.add(new mitembuy(m, text, item, desc));
+}
+
+struct mitemteam : mitemtext
+{
+    int team;
+    mitemteam(gmenu *m, const char *text, int t) : mitemtext(m, newstring(text), NULL, NULL, NULL, NULL), team(t) {}
+    virtual int select() { requestteamselect(team); return -1; }
+};
+void menuitemteam(void *menu, const char *text, int t)
+{
+    gmenu *m = (gmenu *)menu;
+    if(m) m->items.add(new mitemteam(m, text, t));
+}
 void menuitemowned(void *menu, const char *text, const char *action, const char *desc)
 {
     if(!menu || !text) return;
@@ -877,6 +917,7 @@ COMMANDF(menuheader, "ss", (char *header, char *footer) { if(lastmenu) menuheade
 
 void menufont(char *menu, const char *usefont)
 {
+    if(nativeequipment(menu)) return;
     gmenu *m = *menu ? menus.access(menu) : lastmenu;
     if(m)
     {
@@ -1146,6 +1187,9 @@ int movemenuselection(int currentmenusel, int direction)
 bool menukey(int code, bool isdown, SDL_Keymod mod)
 {
     if(!curmenu) return false;
+    if(!strcmp(curmenu->name,"irx_team") && teamselectionrequired() && (code==SDLK_ESCAPE || code==SDL_AC_BUTTON_RIGHT)) return true;
+    if(nativeequipment(curmenu->name) && !strcmp(curmenu->name,"irx_team") && isdown && (code==SDLK_LEFT || code==SDLK_RIGHT))
+    { menuselect(curmenu, 1-curmenu->menusel); return true; }
     int n = curmenu->items.length(), menusel = curmenu->menusel;
 
     if(curmenu->items.inrange(menusel) && !curmenu->items[menusel]->greyedout)
@@ -1250,6 +1294,7 @@ bool menukey(int code, bool isdown, SDL_Keymod mod)
         mitem &m = *curmenu->items[menusel];
         if(code==SDLK_RETURN || code==SDLK_KP_ENTER || code==SDLK_SPACE || code==SDL_AC_BUTTON_LEFT || code==SDL_AC_BUTTON_MIDDLE)
         {
+            if(nativeequipment(curmenu->name) && code==SDL_AC_BUTTON_LEFT && irxpanel_hover(!strcmp(curmenu->name,"irx_team"))<0) return true;
             if(!m.greyedout && m.select() != -1) audiomgr.playsound(S_MENUENTER, SP_HIGHEST);
             return true;
         }
@@ -1259,7 +1304,7 @@ bool menukey(int code, bool isdown, SDL_Keymod mod)
 
 void rendermenumdl()
 {
-    if(!curmenu) return;
+    if(!curmenu || nativeequipment(curmenu->name)) return;
     gmenu &m = *curmenu;
     if(!m.mdl) return;
 
@@ -1284,7 +1329,7 @@ void rendermenumdl()
     int tex = 0;
     if(isplayermodel)
     {
-        defformatstring(skin)("packages/models/%s.jpg", m.mdl);
+        defformatstring(skin)("packages/models/%s.jpg", !strncmp(m.mdl, "playermodels/custom", strlen("playermodels/custom")) ? "playermodels/RVSF/01" : m.mdl);
         tex = -(int)textureload(skin)->id;
     }
     modelattach a[2];
@@ -1294,7 +1339,13 @@ void rendermenumdl()
         a[0].tag = "tag_weapon";
     }
     float scale = (m.scale ? m.scale * 0.04f: 1.0f) * 0.25f;
-    rendermodel(isplayermodel ? "playermodels" : m.mdl, m.anim|ANIM_DYNALLOC, tex, -1, pos, 0, yaw, pitch, 0, 0, NULL, a, scale);
+    const char *previewmdl = m.mdl;
+    if(isplayermodel)
+    {
+        if(!strncmp(m.mdl, "playermodels/CLA", strlen("playermodels/CLA"))) previewmdl = "playermodels/crime";
+        else previewmdl = "playermodels";
+    }
+    rendermodel(previewmdl, m.anim|ANIM_DYNALLOC, tex, -1, pos, 0, yaw, pitch, 0, 0, NULL, a, scale);
 
     glPopMatrix();
     dimeditinfopanel = 0;

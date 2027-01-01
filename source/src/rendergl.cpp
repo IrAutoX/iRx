@@ -1,6 +1,8 @@
 // rendergl.cpp: core opengl rendering stuff
 
 #include "cube.h"
+#include "killfeed.h"
+#include "miniscoreboard.h"
 #include "bot/bot.h"
 
 bool hasTE = false, hasMT = false, hasMDA = false, hasDRE = false, hasstencil = false, hasST2 = false, hasSTW = false, hasSTS = false, hasAF;
@@ -1139,6 +1141,8 @@ void drawminimap(int w, int h)
 
 void cleanupgl()
 {
+    killfeed_cleanup();
+    miniscoreboard_cleanup();
     if(reflecttex) glDeleteTextures(1, &reflecttex);
     if(refracttex) glDeleteTextures(1, &refracttex);
     if(minimaptex) glDeleteTextures(1, &minimaptex);
@@ -1203,7 +1207,7 @@ void drawhudgun()
     if(hudgun && (specthudgun || !player1->isspectating()) && camera1->type==ENT_PLAYER)
     {
         playerent *p = (playerent *)camera1;
-        if(p->state==CS_ALIVE) p->weaponsel->renderhudmodel();
+        if(p->state==CS_ALIVE && p->weaponsel && !deviceanim(p) && !(p==player1 && deviceheld)) p->weaponsel->renderhudmodel();
     }
     rendermenumdl();
 
@@ -1372,6 +1376,7 @@ void gl_drawframe(int w, int h, float changelod, float curfps, int elapsed)
     startmodelbatches();
     renderentities();
     renderbounceents();
+    renderdevice();
     endmodelbatches();
 
     WaypointClass.Think();// Rick: Need to do here because of drawing the waypoints
@@ -1413,4 +1418,6 @@ void gl_drawframe(int w, int h, float changelod, float curfps, int elapsed)
 
     undodynlights();
 }
+
+
 

@@ -27,7 +27,8 @@ void updatelastaction(playerent *d, int millis = lastmillis)
 
 void checkweaponswitch()
 {
-    if(!player1->weaponchanging) return;
+    if(!player1->weaponchanging || !player1->weaponsel) return;
+    if(!player1->nextweaponsel) { player1->weaponchanging = 0; return; }
     int timeprogress = lastmillis-player1->weaponchanging;
     if(timeprogress>weapon::weaponchangetime)
     {
@@ -40,7 +41,7 @@ void checkweaponswitch()
         player1->weaponsel = player1->nextweaponsel;
         if(quicknade){
             keym *key_LMB = keyms.access(-1);
-            if(key_LMB->pressed)
+            if(key_LMB && key_LMB->pressed)
             {
                 player1->attacking = true; 
                 player1->weaponsel->attack(worldpos); 
@@ -311,9 +312,9 @@ static inline bool intersectcylinder(const vec &from, const vec &to, const vec &
 int intersect(playerent *d, const vec &from, const vec &to, vec *end)
 {
     float dist;
-    if(d->head.x >= 0)
     {
-        if(intersectsphere(from, to, d->head, HEADSIZE, dist))
+        vec head = d->head.x >= 0 ? d->head : vec(d->o.x, d->o.y, d->o.z + d->aboveeye * .20f);
+        if(intersectsphere(from, to, head, HEADSIZE, dist))
         {
             if(end) (*end = to).sub(from).mul(dist).add(from);
             return 2;
@@ -604,7 +605,12 @@ void hit(int damage, playerent *d, playerent *at, const vec &vel, int gun, bool 
         }
     }
 
-    if(!m_mp(gamemode)) dodamage(damage, d, at, gun, gib);
+    if(!m_mp(gamemode))
+    {
+        bool hs = gun == GUN_SHOTGUN ? (unsigned(info) & 0x80000000u) != 0 : (gun != GUN_GRENADE && gun != GUN_KNIFE && info == 1);
+        // Use the ordinary push/effects value above, only the health calculation is lethal.
+        dodamage(hs && m_roundtdm ? INT_MAX : damage, d, at, gun, gib || hs);
+    }
     else
     {
         hitmsg &h = hits.add();
@@ -685,9 +691,9 @@ void movebounceents()
 
 void clearbounceents()
 {
-    if(gamespeed==100);
-    else if(multiplayer(NULL)) bounceents.add((bounceent *)player1);
-    loopv(bounceents) if(bounceents[i]) { delete bounceents[i]; bounceents.remove(i--); }
+    // Never insert a player pointer into the owning projectile vector.
+    // Pop before destruction: grenade destructors clear the owner's reference.
+    while(!bounceents.empty()) delete bounceents.pop();
 }
 
 void renderbounceents()
@@ -1305,6 +1311,7 @@ bool grenades::attack(vec &targ)
             if(waitdone)
             {
                 if(!owner->attacking || this!=owner->weaponsel) thrownade();
+                else if(!inhandnade) reset();
                 else if(!inhandnade->isalive(lastmillis)) dropnade();
             }
             break;
@@ -1386,6 +1393,7 @@ void grenades::thrownade()
 
 void grenades::thrownade(const vec &vel)
 {
+    if(!inhandnade) { reset(); return; }
     inhandnade->moveoutsidebbox(vel, owner);
     // sending with DNF precision fixes current "remote stuck on plateau"-bug, but "universal granularity"(TM) lessens discrepancies between worlds even more
     inhandnade->o.x = int(inhandnade->o.x*DNF)/DNF;
@@ -1734,7 +1742,7 @@ void knife::renderstats() { }
 
 void setscope(bool enable)
 {
-    if(player1->weaponsel->type != GUN_SNIPER) return;
+    if(!player1->weaponsel || player1->weaponsel->type != GUN_SNIPER) return;
     sniperrifle *sr = (sniperrifle *)player1->weaponsel;
     sr->setscope(enable);
 }
@@ -1743,7 +1751,7 @@ COMMANDF(setscope, "i", (int *on) { setscope(*on != 0); });
 
 void shoot(playerent *p, vec &targ)
 {
-    if(p->state!=CS_ALIVE) return;
+    if(!p || p->state!=CS_ALIVE || !p->weaponsel) return;
     weapon *weap = p->weaponsel, *bweap = p->weapons[GUN_GRENADE];
     if(bweap->busy()) bweap->attack(targ); // continue ongoing nade action
     else bweap = NULL;

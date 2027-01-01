@@ -47,17 +47,6 @@ void CBotManager::Think()
        Init();
        m_bInit = false;
     }
-    if (m_pBotToView) ViewBot();
-    AddDebugText("m_sMaxAStarBots: %d", m_sMaxAStarBots);
-    AddDebugText("m_sCurrentTriggerNr: %d", m_sCurrentTriggerNr);
-    short x, y;
-    WaypointClass.GetNodeIndexes(player1->o, &x, &y);
-    AddDebugText("x: %d y: %d", x, y);
-
-    m_iFrameTime = lastmillis - m_iPrevTime;
-    if (m_iFrameTime > 250) m_iFrameTime = 250;
-    m_iPrevTime = lastmillis;
-
     // Is it time to re-add bots?
     if ((m_fReAddBotDelay < lastmillis) && (m_fReAddBotDelay != -1.0f))
     {
@@ -69,7 +58,22 @@ void CBotManager::Think()
        }
        m_fReAddBotDelay = -1.0f;
     }
-    // Let all bots 'think'
+    // In elimination rounds bots are completely idle during preparation,
+    // the result break and intermission. Return before pathfinding/debug work;
+    // doing this after GetNodeIndexes still costs a full waypoint lookup each frame.
+    if(m_botround && (roundphase != ROUND_LIVE || intermission || editmode || ispaused)) return;
+
+    if (m_pBotToView) ViewBot();
+    AddDebugText("m_sMaxAStarBots: %d", m_sMaxAStarBots);
+    AddDebugText("m_sCurrentTriggerNr: %d", m_sCurrentTriggerNr);
+    short x, y;
+    WaypointClass.GetNodeIndexes(player1->o, &x, &y);
+    AddDebugText("x: %d y: %d", x, y);
+
+    m_iFrameTime = lastmillis - m_iPrevTime;
+    if (m_iFrameTime > 250) m_iFrameTime = 250;
+    m_iPrevTime = lastmillis;
+
     loopv(bots)
     {
        if (!bots[i]) continue;
@@ -916,7 +920,8 @@ botent *CBotManager::CreateBot(const char *team, const char *skill, const char *
     m->pBot->m_pBotSkill = &BotManager.m_BotSkills[m->pBot->m_sSkillNr];
     // Sync waypoints
     m->pBot->SyncWaypoints();
-    m->pBot->Spawn();
+    if(m_botround) { m->state = CS_DEAD; m->nocorpse = true; }
+    else m->pBot->Spawn();
     bots.add(m);
     return m;
 }
@@ -1217,3 +1222,4 @@ void testvisible(int iDir)
 COMMANDF(testvisible, "i", (int *dir) { testvisible(*dir); });
 
 #endif
+

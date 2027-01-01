@@ -911,6 +911,8 @@ void preload_playermodels()
 {
     model *playermdl = loadmodel("playermodels");
     if(dynshadow && playermdl) playermdl->genshadows(8.0f, 4.0f);
+    model *crimemdl = loadmodel("playermodels/crime");
+    if(dynshadow && crimemdl) crimemdl->genshadows(8.0f, 4.0f);
     loopi(NUMGUNS)
     {
         defformatstring(vwep)("weapons/%s/world", guns[i].modelname);
@@ -927,7 +929,7 @@ void preload_entmodels()
         model *mdl = loadmodel(entmdlnames[i]);
         if(dynshadow && mdl) mdl->genshadows(8.0f, 2.0f);
     }
-    static const char *bouncemdlnames[] = { "misc/gib01", "misc/gib02", "misc/gib03", "weapons/grenade/static" };
+    static const char *bouncemdlnames[] = { "misc/gib01", "misc/gib02", "misc/gib03", "weapons/grenade/static", "objective/device", "objective/site_a", "objective/site_b" };
     loopi(sizeof(bouncemdlnames)/sizeof(bouncemdlnames[0]))
     {
         model *mdl = loadmodel(bouncemdlnames[i]);
@@ -974,6 +976,7 @@ void renderclient(playerent *d, const char *mdlname, const char *vwepname, int t
             o.z -= t*t/10000000000.0f*t;
         }
     }
+    else if(deviceanim(d)) { anim=ANIM_CROUCH_ATTACK|ANIM_LOOP; speed=150; vwepname=NULL; }
     else if(d->state==CS_EDITING)                   { anim = ANIM_JUMP|ANIM_END; }
     else if(d->state==CS_LAGGED)                    { anim = ANIM_SALUTE|ANIM_LOOP|ANIM_TRANSLUCENT; }
     else if(lastmillis-d->lastpain<300)             { anim = d->crouching ? ANIM_CROUCH_PAIN : ANIM_PAIN; speed = 300.0f/4; basetime = d->lastpain; }
@@ -1048,42 +1051,35 @@ const char *getclientskin(const char *name, const char *suf)
 
 void updateclientname(playerent *d)
 {
-    static bool gotlist = false;
-    if(!gotlist) listfiles(SKINBASE "/custom", "jpg", playerskinlist);
-    gotlist = true;
-    if(!d || !playerskinlist.length()) return;
-    d->skin_noteam = getclientskin(d->name, "_ffa");
-    d->skin_cla = getclientskin(d->name, "_cla");
-    d->skin_rvsf = getclientskin(d->name, "_rvsf");
+    if(d) d->skin_noteam = d->skin_cla = d->skin_rvsf = NULL;
 }
 
 void renderclientp(playerent *d)
 {
     if(!d) return;
     int team = team_base(d->team);
-    const char *cs = NULL, *skinbase = SKINBASE, *teamname = team_basestring(team);
+    const char *skinbase = SKINBASE, *teamname = team == TEAM_CLA ? "CLA" : "RVSF";
     int skinid = 1 + d->skin();
     string skin;
-    if(hidecustomskins == 0 || (hidecustomskins == 1 && !m_teammode))
-    {
-        cs = team ? d->skin_rvsf : d->skin_cla;
-        if(!m_teammode && d->skin_noteam) cs = d->skin_noteam;
-    }
-    if(cs)
-        formatstring(skin)("%s/custom/%s.jpg", skinbase, cs);
-    else
-    {
-        if(!m_teammode || !teamdisplaymode) formatstring(skin)("%s/%s/%02d.jpg", skinbase, teamname, skinid);
-        else switch(teamdisplaymode)
-        {
-            case 1: formatstring(skin)("%s/%s/%02d_%svest.jpg", skinbase, teamname, skinid, team ? "blue" : "red"); break;
-            case 2: default: formatstring(skin)("%s/%s/%s.jpg", skinbase, teamname, team ? "blue" : "red"); break;
-        }
-    }
+    formatstring(skin)("%s/%s/%02d.jpg", skinbase, teamname, skinid);
     string vwep;
     if(d->weaponsel && !(d->weaponsel->type == GUN_GRENADE && !d->mag[GUN_GRENADE])) formatstring(vwep)("weapons/%s/world", d->weaponsel->info.modelname);
     else vwep[0] = 0;
-    renderclient(d, "playermodels", vwep[0] ? vwep : NULL, -(int)textureload(skin)->id);
+    // Crime is red (CLA); Counter is blue (RVSF). Round TDM uses faction skins only.
+    const char *mdlname = team == TEAM_CLA ? "playermodels/crime" : "playermodels";
+    Texture *tex = textureload(skin);
+    if(tex == notexture)
+    {
+        formatstring(skin)("%s/%s/%02d.jpg", skinbase, teamname, skinid);
+        tex = textureload(skin);
+        mdlname = team == TEAM_CLA ? "playermodels/crime" : "playermodels";
+        if(tex == notexture)
+        {
+            formatstring(skin)("%s/%s/01.jpg", skinbase, teamname);
+            tex = textureload(skin);
+        }
+    }
+    renderclient(d, mdlname, vwep[0] ? vwep : NULL, -(int)tex->id);
 }
 
 void renderclients()
@@ -1109,3 +1105,4 @@ void loadallmapmodels()  // try to find all mapmodels in packages/models/mapmode
     silentmodelloaderror = false;
 }
 COMMAND(loadallmapmodels, "");
+

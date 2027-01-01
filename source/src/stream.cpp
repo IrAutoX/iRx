@@ -237,6 +237,19 @@ const char *findfile(const char *filename, const char *mode)
     while(filename[0] == PATHDIV) filename++; // skip leading pathdiv
     while(!strncmp(".." PATHDIVS, filename, 3)) filename += 3; // skip leading "../" (don't allow access to files below "AC root dir")
     static string s;
+    string normalized;
+    copystring(normalized, filename);
+    path(normalized); unixpath(normalized);
+    const char *protectedroot = "packages/models/playermodels/";
+    if(!strncasecmp(normalized, protectedroot, strlen(protectedroot)))
+    {
+        findfilelocation = FFL_WORKDIR;
+        // Never allow profile/zip/mod search to redirect official player assets.
+        if(mode[0] == 'w' || mode[0] == 'a') return "packages/models/.irx-protected/denied";
+        copystring(s, normalized);
+        path(s);
+        return s;
+    }
     formatstring(s)("%s%s", homedir, filename);         // homedir may be ""
     findfilelocation = FFL_HOME;
     if(homedir[0] && fileexists(s, mode)) return s;
@@ -1133,3 +1146,4 @@ void filerotate(const char *basename, const char *ext, int keepold, const char *
     }
 }
 #endif
+

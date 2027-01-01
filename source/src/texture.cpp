@@ -362,8 +362,7 @@ GLuint loadsurface(const char *texname, int &xs, int &ys, int &bpp, int clamp = 
         return 0;
     }
     s = fixsurfaceformat(s);
-    if(strstr(texname,"playermodel")) { fixcl(s, 45); }
-    else if(strstr(texname,"skin") && strstr(texname,"weapon")) { fixcl(s, 44); }
+    if(strstr(texname,"skin") && strstr(texname,"weapon")) { fixcl(s, 44); }
 
     GLenum format = texformat(s->format->BitsPerPixel);
     if(!format)
@@ -1321,3 +1320,4 @@ void resettexturelists()
 }
 COMMAND(resettexturelists, "");
 #endif
+

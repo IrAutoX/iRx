@@ -2,6 +2,7 @@
 
 #include "cube.h"
 #include "killfeed.h"
+#include "miniscoreboard.h"
 #include "damagenumbers.h"
 #include "voicechat.h"
 void drawicon(Texture *tex, float x, float y, float s, int col, int row, float ts)
@@ -1299,6 +1300,18 @@ if(command)
 voicechat_render();
 damage_numbers_render();
 killfeed_render();
+miniscoreboard_render();
+
+if(m_roundtdm && team_isactive(player1->team) && !intermission)
+{
+    defformatstring(balance)("%d PTS", buypoints);
+    draw_text(balance, VIRTW - text_width(balance) - 2*FONTH, VIRTH - 4*FONTH, 226, 218, 160);
+    if(player1->state == CS_ALIVE && buyseconds() > 0)
+    {
+        defformatstring(hint)("B  Equipment  |  %ds", buyseconds());
+        draw_text(hint, VIRTW - text_width(hint) - 2*FONTH, VIRTH - 3*FONTH);
+    }
+}
 
 glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
 glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -1618,3 +1631,4 @@ void voicechat_render()
 
     glMatrixMode(GL_MODELVIEW);
 }
+

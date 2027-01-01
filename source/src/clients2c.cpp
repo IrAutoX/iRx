@@ -489,6 +489,7 @@ void parsemessages(int cn, playerent *d, ucharbuf &p, bool demo = false)
             {
                 extern int spawnpermission;
                 spawnpermission = SP_SPECT;
+                resetroundstate();
                 getstring(text, p);
                 int mode = getint(p);
                 int downloadable = getint(p);
@@ -496,6 +497,7 @@ void parsemessages(int cn, playerent *d, ucharbuf &p, bool demo = false)
                 srvgamesalt = getint(p);
                 localwrongmap = !changemapserv(text, mode, downloadable, revision);
                 if(m_arena && joining > 1 && !watchingdemo) deathstate(player1);
+                if(joining && !localwrongmap) queueteamselect();
                 break;
             }
 
@@ -623,18 +625,28 @@ void parsemessages(int cn, playerent *d, ucharbuf &p, bool demo = false)
 
             case SV_SPAWNSTATE:
             {
+                int life = getint(p), hp = getint(p), armour = getint(p);
+                int primary = getint(p), selected = getint(p), arenaspawn = getint(p);
+                int ammo[NUMGUNS], mag[NUMGUNS];
+                loopi(NUMGUNS) ammo[i] = getint(p);
+                loopi(NUMGUNS) mag[i] = getint(p);
+                if(p.overread() || !valid_weapon(primary) || !valid_weapon(selected) || m_botround) break;
+                if(m_roundtdm && player1->state == CS_ALIVE && player1->lifesequence == life)
+                {
+                    addmsg(SV_SPAWN, "rii", life, player1->weaponsel->type);
+                    break;
+                }
                 if(editmode) toggleedit(true);
                 showscores(false);
                 setscope(false);
                 player1->respawn();
-                player1->lifesequence = getint(p);
-                player1->health = getint(p);
-                player1->armour = getint(p);
-                player1->setprimary(getint(p));
-                player1->selectweapon(getint(p));
-                int arenaspawn = getint(p);
-                loopi(NUMGUNS) player1->ammo[i] = getint(p);
-                loopi(NUMGUNS) player1->mag[i] = getint(p);
+                player1->lifesequence = life;
+                player1->health = hp;
+                player1->armour = armour;
+                player1->setprimary(primary);
+                player1->selectweapon(selected);
+                loopi(NUMGUNS) player1->ammo[i] = ammo[i];
+                loopi(NUMGUNS) player1->mag[i] = mag[i];
                 player1->state = CS_ALIVE;
                 lastspawn = lastmillis;
                 findplayerstart(player1, false, arenaspawn);
@@ -642,8 +654,11 @@ void parsemessages(int cn, playerent *d, ucharbuf &p, bool demo = false)
                 if(m_arena && !localwrongmap)
                 {
                     if(curpeer) closemenu(NULL);
-                    conoutf("new round starting... fight!");
-                    hudeditf(HUDMSG_TIMER, "FIGHT!");
+                    if(!m_roundtdm)
+                    {
+                        conoutf("new round starting... fight!");
+                        hudeditf(HUDMSG_TIMER, "FIGHT!");
+                    }
                     if(m_botmode) BotManager.RespawnBots();
                 }
                 addmsg(SV_SPAWN, "rii", player1->lifesequence, player1->weaponsel->type);
@@ -719,7 +734,7 @@ void parsemessages(int cn, playerent *d, ucharbuf &p, bool demo = false)
                     armour = getint(p),
                     health = getint(p);
                 playerent *target = getclient(tcn), *actor = getclient(acn);
-                if(!target || !actor || !valid_weapon(gun)) break;
+                if(m_botround || !target || !actor || !valid_weapon(gun)) break;
                 target->armour = armour;
                 target->health = health;
                 dodamage(damage, target, actor, -1, type==SV_GIBDAMAGE, false);
@@ -741,7 +756,7 @@ void parsemessages(int cn, playerent *d, ucharbuf &p, bool demo = false)
             {
                 int vcn = getint(p), acn = getint(p), frags = getint(p), gun = getint(p);
                 playerent *victim = getclient(vcn), *actor = getclient(acn);
-                if(!actor) break;
+                if(m_botround || !actor) break;
                 if ( m_mp(gamemode) ) actor->frags = frags;
                 if(!victim) break;
                 dokill(victim, actor, type==SV_GIBDIED, gun);
@@ -1004,9 +1019,55 @@ void parsemessages(int cn, playerent *d, ucharbuf &p, bool demo = false)
                 break;
             }
 
+            case SV_BUYPOINTS:
+            {
+                int points = getint(p), result = getint(p), item = getint(p);
+                if(!p.overread() && !m_botround) updatebuypoints(points, result, item);
+                break;
+            }
+
+            case SV_BUYLOADOUT:
+            {
+                int cn = getint(p), life = getint(p), primary = getint(p), selected = getint(p), armour = getint(p);
+                int ammo[NUMGUNS], mag[NUMGUNS];
+                loopi(NUMGUNS) ammo[i] = getint(p);
+                loopi(NUMGUNS) mag[i] = getint(p);
+                if(p.overread() || !m_roundtdm || !valid_weapon(primary) || !valid_weapon(selected)) break;
+                playerent *s = getclient(cn);
+                if(!s || s->lifesequence != life) break;
+                s->armour = armour;
+                s->setprimary(primary);
+                loopi(NUMGUNS) { s->ammo[i] = max(0, ammo[i]); s->mag[i] = max(0, mag[i]); }
+                if(s == player1) equipboughtweapon(s, selected);
+                else if(!s->weaponsel || s->weaponsel->type != selected)
+                {
+                    s->selectweapon(selected);
+                    s->weaponchanging = 0;
+                    s->nextweaponsel = s->weaponsel;
+                }
+                break;
+            }
+
+            case SV_DEVICESTATE:
+            {
+                int enabled=getint(p), phase=getint(p), actor=getint(p), site=getint(p), progress=getint(p), timer=getint(p);
+                vec positions[2];
+                loopi(2) { positions[i].x=getint(p); positions[i].y=getint(p); positions[i].z=getint(p); }
+                if(!p.overread()) updatedevice(enabled,phase,actor,site,progress,timer,positions[0],positions[1]);
+                break;
+            }
+            case SV_ROUNDSTATE:
+            {
+                int phase = getint(p), a = getint(p), b = getint(p);
+                int remaining = getint(p), winner = getint(p);
+                if(!p.overread() && !m_botround) updateroundstate(phase, a, b, remaining, winner);
+                break;
+            }
+
             case SV_ARENAWIN:
             {
                 int acn = getint(p);
+                if(m_botround) break;
                 playerent *alive = getclient(acn);
                 conoutf("the round is over! next round in 5 seconds...");
                 if(m_botmode && acn==-2) hudoutf("the bots have won the round!");
@@ -1022,14 +1083,17 @@ void parsemessages(int cn, playerent *d, ucharbuf &p, bool demo = false)
             {
                 extern int spawnpermission;
                 spawnpermission = getint(p);
+                if(m_networkround && team_isspect(player1->team) && spawnpermission != SP_WRONGMAP) queueteamselect();
                 if(spawnpermission == SP_REFILLMATCH) hudoutf("\f3you can spawn now to refill your team");
                 break;
             }
             case SV_FORCEDEATH:
             {
                 int cn = getint(p);
+                if(m_botround) break;
                 playerent *d = cn==getclientnum() ? player1 : newclient(cn);
                 if(!d) break;
+                if(m_roundtdm && d->state == CS_DEAD) break;
                 deathstate(d);
                 break;
             }
@@ -1060,6 +1124,7 @@ void parsemessages(int cn, playerent *d, ucharbuf &p, bool demo = false)
             case SV_TEAMDENY:
             {
                 int t = getint(p);
+                denyteamselect();
                 if(m_teammode)
                 {
                     if(team_isvalid(t)) conoutf("you can't change to team %s", team_string(t));
@@ -1121,7 +1186,9 @@ void parsemessages(int cn, playerent *d, ucharbuf &p, bool demo = false)
                         }
                     }
                     else if(d->team != fnt && ftr == FTR_PLAYERWISH && !team_isactive(d->team)) conoutf("%s changed to active play", you ? "you" : colorname(d));
+                    if(m_botround && d == player1 && d->team != fnt && team_isactive(fnt)) d->state = CS_DEAD;
                     d->team = fnt;
+                    if(you) { confirmteamselect(fnt); if(m_networkround && team_isspect(fnt)) queueteamselect(); }
                     if(team_isspect(d->team)) d->state = CS_SPECTATE;
                 }
                 break;
@@ -1494,3 +1561,4 @@ void localservertoclient(int chan, uchar *buf, int len, bool demo)   // processe
 //    pktlogger.queue(enet_packet_create (buf, len, 0));  // log local & demo packets
     servertoclient(chan, buf, len, demo);
 }
+
