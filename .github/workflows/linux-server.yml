@@ -35,6 +35,15 @@ jobs:
             build-essential zlib1g-dev git autoconf automake libtool \
             pkg-config ccache file patchelf binutils
 
+      - name: Test round economy and player models
+        run: |
+          set -euxo pipefail
+          g++ -std=c++11 tools/test_roundrules.cpp -o /tmp/round-test
+          /tmp/round-test
+          g++ -std=c++11 tools/test_buyrules.cpp -o /tmp/buy-test
+          /tmp/buy-test
+          python3 tools/test_playermodels.py
+
       - name: Restore compiler cache
         uses: actions/cache@v4
         with:

@@ -279,5 +279,6 @@ jobs:
             bin_win32/iRx_Client.exe
             bin_win32/iRx_Server.exe
             bin_win32/*.dll
+            packages/models/playermodels/**
           if-no-files-found: error
           compression-level: 6
