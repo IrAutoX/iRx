@@ -248,8 +248,11 @@ struct md2 : vertmodel
         mdl.model = this;
         mdl.index = 0;
         const char *pname = parentdir(loadname);
+        const bool crime = !strcmp(loadname, "playermodels/crime");
         defformatstring(name1)("packages/models/%s/tris.md2", loadname);
-        if(!mdl.load(path(name1)))
+        if(crime) formatstring(name1)("packages/models/playermodels/tris2.md2");
+        const bool loadedvariant = mdl.load(path(name1));
+        if(!loadedvariant)
         {
             formatstring(name1)("packages/models/%s/tris.md2", pname);    // try md2 in parent folder (vert sharing)
             if(!mdl.load(path(name1))) return false;
@@ -261,6 +264,7 @@ struct md2 : vertmodel
         loadingmd2 = this;
         ASSERT(execcontext == IEXC_MDLCFG);
         defformatstring(name2)("packages/models/%s/md2.cfg", loadname);
+        if(crime && loadedvariant) formatstring(name2)("packages/models/playermodels/md2_crime.cfg");
         if(!execfile(name2))
         {
             formatstring(name2)("packages/models/%s/md2.cfg", pname);

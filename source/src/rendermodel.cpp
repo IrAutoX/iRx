@@ -911,6 +911,8 @@ void preload_playermodels()
 {
     model *playermdl = loadmodel("playermodels");
     if(dynshadow && playermdl) playermdl->genshadows(8.0f, 4.0f);
+    model *crimemdl = loadmodel("playermodels/crime");
+    if(dynshadow && crimemdl) crimemdl->genshadows(8.0f, 4.0f);
     loopi(NUMGUNS)
     {
         defformatstring(vwep)("weapons/%s/world", guns[i].modelname);
@@ -1061,7 +1063,7 @@ void renderclientp(playerent *d)
 {
     if(!d) return;
     int team = team_base(d->team);
-    const char *cs = NULL, *skinbase = SKINBASE, *teamname = team_basestring(team);
+    const char *cs = NULL, *skinbase = SKINBASE, *teamname = team == TEAM_CLA ? "CLA" : "RVSF";
     int skinid = 1 + d->skin();
     string skin;
     if(hidecustomskins == 0 || (hidecustomskins == 1 && !m_teammode))
@@ -1083,7 +1085,21 @@ void renderclientp(playerent *d)
     string vwep;
     if(d->weaponsel && !(d->weaponsel->type == GUN_GRENADE && !d->mag[GUN_GRENADE])) formatstring(vwep)("weapons/%s/world", d->weaponsel->info.modelname);
     else vwep[0] = 0;
-    renderclient(d, "playermodels", vwep[0] ? vwep : NULL, -(int)textureload(skin)->id);
+    // Legacy user skins use the original UV layout; team skins use the new atlas.
+    const char *mdlname = cs ? "playermodels/legacy" : (team == TEAM_CLA ? "playermodels/crime" : "playermodels");
+    Texture *tex = textureload(skin);
+    if(tex == notexture)
+    {
+        formatstring(skin)("%s/%s/%02d.jpg", skinbase, teamname, skinid);
+        tex = textureload(skin);
+        mdlname = team == TEAM_CLA ? "playermodels/crime" : "playermodels";
+        if(tex == notexture)
+        {
+            formatstring(skin)("%s/%s/01.jpg", skinbase, teamname);
+            tex = textureload(skin);
+        }
+    }
+    renderclient(d, mdlname, vwep[0] ? vwep : NULL, -(int)tex->id);
 }
 
 void renderclients()
