@@ -47,6 +47,11 @@ void CBotManager::Think()
        Init();
        m_bInit = false;
     }
+    // In elimination rounds bots are completely idle during preparation,
+    // the result break and intermission. Return before pathfinding/debug work;
+    // doing this after GetNodeIndexes still costs a full waypoint lookup each frame.
+    if(m_botround && (roundphase != ROUND_LIVE || intermission || editmode || ispaused)) return;
+
     if (m_pBotToView) ViewBot();
     AddDebugText("m_sMaxAStarBots: %d", m_sMaxAStarBots);
     AddDebugText("m_sCurrentTriggerNr: %d", m_sCurrentTriggerNr);
@@ -69,8 +74,6 @@ void CBotManager::Think()
        }
        m_fReAddBotDelay = -1.0f;
     }
-    // Let all bots 'think' only during live combat in team round modes.
-    if(m_botround && roundphase != ROUND_LIVE) return;
     loopv(bots)
     {
        if (!bots[i]) continue;
